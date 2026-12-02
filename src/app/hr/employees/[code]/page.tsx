@@ -8,6 +8,7 @@ import { formatCurrency, formatDate } from '@/lib/format';
 import { button, card, control, eyebrow, PageHeader } from '@/components/ui';
 import { StatusBadge } from '../../status-badge';
 import { addRecord, deleteRecord, linkSalesperson } from '../actions';
+import { currentFields, MASK, visibility } from '@/lib/fields';
 
 export const dynamic = 'force-dynamic';
 
@@ -49,6 +50,12 @@ export default async function EmployeePage({ params, searchParams }: { params: P
   const linked = salespeople?.find((s) => s.key === e.salespersonKey);
   const salaryLines = SALARY_PARTS.filter((p) => e.salaryStructure[p.key] !== undefined);
   const hidden = <input type="hidden" name="code" value={e.employeeCode} />;
+  // OS data visibility: Salary (CTC, structure, increment amounts) and Bank Details (account, IFSC, ID number) show as
+  // ₹ •••• / last four when Masked and are left out when Hidden.
+  const fields = await currentFields();
+  const salaryVis = visibility(fields, 'salary');
+  const bankVis = visibility(fields, 'bankDetails');
+  const bank = (v: string | null, full: boolean) => (bankVis === 'hidden' ? (v ? 'Not shown' : null) : bankVis === 'masked' || !full ? mask(v) : v);
 
   return (
     <main className="mx-auto w-full max-w-[92rem] space-y-6 px-4 py-8 sm:px-6 lg:px-8">
@@ -74,22 +81,26 @@ export default async function EmployeePage({ params, searchParams }: { params: P
             ['Reporting manager', e.reportingManager && <Link href={`/hr/employees/${e.reportingManager}`} className="text-accent hover:underline">{e.reportingManagerName ?? e.reportingManager}</Link>]]} />
         </Panel>
         <Panel title="Compensation">
-          <Facts items={[['Monthly CTC', e.monthlyCtc !== null && formatCurrency(e.monthlyCtc)], ['Incentive eligibility', e.incentiveEligible === null ? null : e.incentiveEligible ? 'Eligible' : 'Not eligible']]} />
-          <div className="mt-4">
+          <Facts items={[
+            ...(salaryVis === 'hidden' ? [] : [['Monthly CTC', salaryVis === 'masked' ? MASK.money : e.monthlyCtc !== null && formatCurrency(e.monthlyCtc)] as [string, React.ReactNode]]),
+            ['Incentive eligibility', e.incentiveEligible === null ? null : e.incentiveEligible ? 'Eligible' : 'Not eligible'],
+          ]} />
+          {salaryVis === 'masked' && <div className="mt-4"><p className={eyebrow}>Salary structure</p><p className="mt-0.5 text-sm text-ink-muted">{MASK.restricted}</p></div>}
+          {salaryVis === 'visible' && <div className="mt-4">
             <p className={eyebrow}>Salary structure</p>
             {salaryLines.length ? (
               <table className="mt-1 w-full text-sm"><tbody>
                 {salaryLines.map((p) => <tr key={p.key} className="border-t border-grid"><th scope="row" className="py-1 text-left font-normal text-ink-2">{p.label}</th><td className="tnum py-1 text-right text-ink">{'deduction' in p ? '− ' : ''}{formatCurrency(e.salaryStructure[p.key])}</td></tr>)}
               </tbody></table>
             ) : <p className="mt-0.5 text-sm text-ink-muted">—</p>}
-          </div>
+          </div>}
         </Panel>
         <Panel title="Status">
           <Facts items={[['Status', <StatusBadge key="s" status={e.status} />], ['Since', e.statusSince && formatDate(e.statusSince)], ['Exit date', e.exitDate && formatDate(e.exitDate)], ['Exit reason', e.exitReason]]} />
         </Panel>
         <Panel title="Bank details and ID proof">
-          <Facts items={[['Bank', e.bankName], ['Account holder', e.bankAccountHolder], ['Account number', mask(e.bankAccountNo)], ['IFSC', e.bankIfsc], ['ID proof', e.idProofType], ['ID proof number', mask(e.idProofNumber)]]} />
-          <p className="mt-3 text-xs text-ink-muted">Account and ID numbers show only their last four digits here; Edit details shows them in full.</p>
+          <Facts items={[['Bank', e.bankName], ['Account holder', e.bankAccountHolder], ['Account number', bank(e.bankAccountNo, false)], ['IFSC', bank(e.bankIfsc, true)], ['ID proof', e.idProofType], ['ID proof number', bank(e.idProofNumber, false)]]} />
+          <p className="mt-3 text-xs text-ink-muted">{bankVis === 'visible' ? 'Account and ID numbers show only their last four digits here; Edit details shows them in full.' : 'Your access does not show bank and ID numbers in full.'}</p>
         </Panel>
         <Panel title="Emergency contact">
           <Facts items={[['Name', e.emergencyContactName], ['Relation', e.emergencyContactRelation], ['Number', e.emergencyContactNo]]} />
@@ -141,7 +152,7 @@ export default async function EmployeePage({ params, searchParams }: { params: P
               {records.history.map((h) => <li key={h.id} className="flex items-start justify-between gap-3 py-2">
                 <span>
                   <span className="tnum text-ink-muted">{formatDate(h.effectiveOn)}</span> <span className="font-medium text-ink">{h.kind}</span>
-                  {(h.fromValue || h.toValue) && <span className="text-ink-2"> · {h.fromValue ?? '—'} → {h.toValue ?? '—'}</span>}
+                  {(h.fromValue || h.toValue) && !(h.kind === 'Increment' && salaryVis === 'hidden') && <span className="text-ink-2"> · {h.kind === 'Increment' && salaryVis === 'masked' ? `${MASK.money} → ${MASK.money}` : <>{h.fromValue ?? '—'} → {h.toValue ?? '—'}</>}</span>}
                   {h.note && <span className="block text-xs text-ink-muted">{h.note}</span>}
                 </span>
                 <Remove code={e.employeeCode} record="history" id={h.id} label={`${h.kind} on ${h.effectiveOn}`} />

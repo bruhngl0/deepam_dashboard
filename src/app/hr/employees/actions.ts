@@ -5,10 +5,11 @@ import { redirect } from 'next/navigation';
 import { requireUser } from '@/lib/auth';
 import { PATHS, requireCan } from '@/lib/access';
 import {
-  addDocument, addFamilyMember, addHistory, clearSalespersonLink, DOCUMENT_KINDS, EMPLOYEE_CODE, employeeExists, HISTORY_KINDS,
+  addDocument, addFamilyMember, addHistory, clearSalespersonLink, DOCUMENT_KINDS, EMPLOYEE_CODE, employeeExists, getEmployee, HISTORY_KINDS,
   removeRecord, saveEmployee, setSalespersonLink,
 } from '@/lib/hr/employees';
 import { day, employeeCodeFrom, employeeFromForm, FormError, text } from '@/lib/hr/form';
+import { currentFields, sees } from '@/lib/fields';
 
 const back = (code: string, error?: string) => `/hr/employees/${code}${error ? `?error=${encodeURIComponent(error)}` : ''}`;
 
@@ -43,7 +44,16 @@ export async function updateEmployee(form: FormData) {
   await requireCan(PATHS.hr, 'edit', undefined, 'You can view HR but not change it.');
   const code = codeOf(form);
   try {
-    await saveEmployee(code, employeeFromForm(form), false);
+    const input = employeeFromForm(form);
+    // Salary or Bank Details this person cannot see in full were shown read-only (no inputs): keep what is stored.
+    const fields = await currentFields();
+    if (!sees(fields, 'salary') || !sees(fields, 'bankDetails')) {
+      const stored = await getEmployee(code);
+      if (!stored) throw new FormError(`${code} is not on the list`);
+      if (!sees(fields, 'salary')) Object.assign(input, { monthlyCtc: stored.monthlyCtc, salaryStructure: stored.salaryStructure });
+      if (!sees(fields, 'bankDetails')) Object.assign(input, { bankAccountNo: stored.bankAccountNo, bankIfsc: stored.bankIfsc, idProofNumber: stored.idProofNumber });
+    }
+    await saveEmployee(code, input, false);
   } catch (e) {
     if (e instanceof FormError) redirect(`/hr/employees/${code}/edit?error=${encodeURIComponent(e.message)}`);
     throw e;

@@ -37,6 +37,10 @@
  * lifting their limits. `osGrant` tells the app whether a request is limited, and how (null: not limited). Someone signed
  * in with a password or as an admin is never limited; an older OS without `access` mints exactly what it did before.
  *
+ * Data visibility (Auth Control phase D): OS's answer also carries `fields` (field key → visible | masked | hidden).
+ * For a limited person the keys that are not Visible ride in OS_GRANT_COOKIE beside `access` (`f`, only when there are
+ * any); `osFields` reads them back ({} for everyone else: a key not there is Visible).
+ *
  * The same file is copied into CRM, Vendor Intelligence, RC Dashboard and WalkTrack;
  * keep the copies identical.
  */
@@ -260,7 +264,7 @@ async function signed(claims: AdminClaims) {
 
 // ── Cookies minted from an OS session with `access` (phase 3c) ──
 type OsModuleClaims = { m: string; g: string; exp: number };
-type OsGrantClaims = { g: string; sub: string; exp: number; a: unknown };
+type OsGrantClaims = { g: string; sub: string; exp: number; a: unknown; f?: unknown };
 
 /** The key for OS-minted cookies: derived from the integration token (always set when OS sign-in works). */
 const osKey = () => {
@@ -308,6 +312,12 @@ export async function osGrant(req: NextRequest, cfg: GateConfig): Promise<unknow
   for (const m of need === 'any' ? cfg.modules : [need]) if (await passwordSignedIn(req, m)) return null;
   const grant = await osGrantCookie(req);
   return grant ? grant.a ?? {} : null;
+}
+
+/** This request's data visibility from its OS grant (same conditions as osGrant): {} when not limited or no rules. */
+export async function osFields(req: NextRequest, cfg: GateConfig): Promise<OsFields> {
+  if ((await osGrant(req, cfg)) === null) return {};
+  return osFieldsOf((await osGrantCookie(req))?.f);
 }
 
 /** A pass, minted by Hemparshwa's /go or by another Deepam app's GO_PATH: one minute, for this app only. */
@@ -404,7 +414,20 @@ async function goToPeer(req: NextRequest, cfg: GateConfig) {
 }
 
 /** `access`: what OS says they may do, per tree path (phase 3c); undefined from an older OS (full access, as before). */
-type OsAnswer = { admin: boolean; mods: string[]; logins: string[]; sub: string; name: string; access?: unknown } | null;
+type OsAnswer = { admin: boolean; mods: string[]; logins: string[]; sub: string; name: string; access?: unknown; fields: OsFields } | null;
+
+/** Data visibility (OS Auth Control phase D): field key → "masked" | "hidden"; a key not here is Visible. */
+export type OsFields = Record<string, 'masked' | 'hidden'>;
+
+/** OS's `fields`, keeping only the Masked and Hidden keys (anything unreadable counts as Visible). */
+export function osFieldsOf(value: unknown): OsFields {
+  const out: OsFields = {};
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return out;
+  for (const [key, v] of Object.entries(value as Record<string, unknown>)) {
+    if (/^[a-zA-Z]{1,40}$/.test(key) && (v === 'masked' || v === 'hidden')) out[key] = v;
+  }
+  return out;
+}
 const OS_CACHE_MS = 60_000;
 // OS down or erroring: no answer, remembered briefly so each request does not wait for the timeout again.
 const OS_ERROR_CACHE_MS = 15_000;
@@ -449,6 +472,7 @@ async function osAnswer(token: string, app: string): Promise<OsAnswer> {
         sub: String(body.sub ?? ''),
         name: String(body.name ?? ''),
         access: body.access && typeof body.access === 'object' && !Array.isArray(body.access) ? body.access : undefined,
+        fields: osFieldsOf(body.fields),
       };
     }
   } catch {
@@ -464,7 +488,7 @@ async function osAnswer(token: string, app: string): Promise<OsAnswer> {
  * a page is sent back to itself so they apply, an API request goes on with them (`next`, given the person's `access`
  * when they are limited by it, as osGrant would). Null: no grant for this path.
  */
-async function osSignIn(req: NextRequest, cfg: GateConfig, need: GateModule | 'any', next: (grant: unknown | null) => NextResponse): Promise<NextResponse | null> {
+async function osSignIn(req: NextRequest, cfg: GateConfig, need: GateModule | 'any', next: (grant: unknown | null, fields: OsFields) => NextResponse): Promise<NextResponse | null> {
   const token = req.cookies.get(OS_SESSION_COOKIE)?.value;
   if (!cfg.osApp || !token) return null;
   const answer = await osAnswer(token, cfg.osApp);
@@ -472,6 +496,7 @@ async function osSignIn(req: NextRequest, cfg: GateConfig, need: GateModule | 'a
 
   let cookies: GateCookie[];
   let grant: unknown | null = null;
+  let fields: OsFields = {};
   if (answer.admin && ssoSecret()) {
     cookies = await adminCookies(cfg, { sub: answer.sub, name: answer.name, role: 'admin', exp: 0 }, OS_GRANT_SECONDS);
   } else {
@@ -491,15 +516,17 @@ async function osSignIn(req: NextRequest, cfg: GateConfig, need: GateModule | 'a
         cookies.push({ name: cookieName(m), value: OS_MARK + (await osSigned({ m: m.key, g, exp })), maxAge: OS_GRANT_SECONDS });
       }
       cookies.push(...capped((await cfg.moduleCookies?.(answer.logins)) ?? [], OS_GRANT_SECONDS));
-      cookies.push({ name: OS_GRANT_COOKIE, value: await osSigned({ g, sub: answer.sub, exp, a: answer.access }), maxAge: OS_GRANT_SECONDS });
+      const f = Object.keys(answer.fields).length ? { f: answer.fields } : {};
+      cookies.push({ name: OS_GRANT_COOKIE, value: await osSigned({ g, sub: answer.sub, exp, a: answer.access, ...f }), maxAge: OS_GRANT_SECONDS });
       grant = answer.access;
+      fields = answer.fields;
     } else {
       cookies = await moduleCookies(cfg, mods, answer.logins, OS_GRANT_SECONDS);
       if (answer.admin) cookies.push(...capped((await cfg.adminCookies?.()) ?? [], OS_GRANT_SECONDS));
     }
   }
   const { pathname, search } = req.nextUrl;
-  if (pathname.startsWith('/api/')) return withCookies(cfg, next(grant), cookies);
+  if (pathname.startsWith('/api/')) return withCookies(cfg, next(grant, fields), cookies);
   return withCookies(cfg, redirect(req, cfg, pathname + search), cookies);
 }
 
@@ -519,7 +546,7 @@ export async function gateAccess(req: NextRequest, cfg: GateConfig): Promise<str
 export async function siteGate(
   req: NextRequest,
   cfg: GateConfig,
-  opts: { next?: (grant: unknown | null) => NextResponse; os?: boolean } = {},
+  opts: { next?: (grant: unknown | null, fields: OsFields) => NextResponse; os?: boolean } = {},
 ): Promise<NextResponse | null> {
   const { pathname, search } = req.nextUrl;
   if (pathname === ADMIN_PASS_PATH && req.method === 'GET') return adminSignIn(req, cfg);

@@ -13,6 +13,7 @@ import { billOnlyPhoneLabel } from '@/lib/phone';
 import { formatCurrency, formatCurrencyCompact, formatDate, formatNumber, formatPercent } from '@/lib/format';
 import { button, card, eyebrow, Kpi, KpiGrid, PageHeader, SectionLabel } from '@/components/ui';
 import { BASE_PATH } from '@/lib/base-path';
+import { currentFields, MASK, visibility, type Visibility } from '@/lib/fields';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,10 +26,10 @@ const dash = (v: number, f: (v: number) => string) => (v ? f(v) : '—');
 
 type SalesFigures = Pick<MonthRow, 'bills' | 'grossSales' | 'returns' | 'returned' | 'netSales' | 'discount' | 'salesWithCost' | 'cost' | 'customers'>;
 /** Bills, Sold, Returns, Returned, Net sales, Average bill, Discount, Margin, Customers. */
-const salesCells = (m: SalesFigures) => [
+const salesCells = (m: SalesFigures, marginVis: Visibility) => [
   formatNumber(m.bills), formatCurrency(m.grossSales), dash(m.returns, formatNumber), dash(m.returned, formatCurrency), formatCurrency(m.netSales),
   m.bills ? formatCurrency(m.grossSales / m.bills) : '—', dash(m.discount, formatCurrency),
-  m.salesWithCost ? formatPercent(m.salesWithCost - m.cost, m.salesWithCost) : '—', formatNumber(m.customers),
+  ...(marginVis === 'hidden' ? [] : [marginVis === 'masked' ? MASK.percent : m.salesWithCost ? formatPercent(m.salesWithCost - m.cost, m.salesWithCost) : '—']), formatNumber(m.customers),
 ];
 type WalkFigures = Pick<MonthRow, 'walkIns' | 'walkInsShared' | 'walkInsConverted'>;
 /** Served, Alone, Shared, Marked converted, Not marked converted, Converted %. */
@@ -55,6 +56,9 @@ export default async function SalespersonPage({ params, searchParams }: { params
   const emp = who.key;
   const period = salesPeriod(sp);
   const page = Math.max(1, Number(one(sp.page)) || 1);
+  // Profit Margin (OS data visibility): Masked shows ••%, Hidden leaves the margin out.
+  const marginVis = visibility(await currentFields(), 'profitMargin');
+  const withMargin = marginVis !== 'hidden';
 
   const [profile, stats, months, bills, bounds] = await Promise.all([
     salespersonProfile(emp), salespersonStatsFor(emp, period), salespersonMonths(emp, period), salespersonBills(emp, period, page), billBounds(),
@@ -83,7 +87,8 @@ export default async function SalespersonPage({ params, searchParams }: { params
         <Kpi label="Bills" value={formatNumber(r.bills)} caption={r.returns ? `plus ${formatNumber(r.returns)} returns` : 'No returns'} />
         <Kpi label="Average bill" value={r.bills ? formatCurrency(r.grossSales / r.bills) : '—'} caption={`${formatNumber(r.qty)} items sold`} />
         <Kpi label="Discount given" value={r.discount ? formatPercent(r.discount, r.grossSales + r.discount) : '—'} caption={`${formatCurrency(r.discount)} off the price`} />
-        <Kpi label="Margin" value={r.salesWithCost ? formatPercent(r.salesWithCost - r.cost, r.salesWithCost) : '—'} caption={r.salesWithCost ? `${formatCurrencyCompact(r.salesWithCost - r.cost)} on ${formatCurrencyCompact(r.salesWithCost)} with known cost` : 'No purchase values'} />
+        {marginVis === 'visible' && <Kpi label="Margin" value={r.salesWithCost ? formatPercent(r.salesWithCost - r.cost, r.salesWithCost) : '—'} caption={r.salesWithCost ? `${formatCurrencyCompact(r.salesWithCost - r.cost)} on ${formatCurrencyCompact(r.salesWithCost)} with known cost` : 'No purchase values'} />}
+        {marginVis === 'masked' && <Kpi label="Margin" value={MASK.percent} caption={MASK.restricted} />}
         <Kpi label="Customers" value={formatNumber(r.customers)} caption={`${formatNumber(r.newCustomers)} new · ${formatNumber(r.repeatCustomers)} came back`} />
       </KpiGrid>
 
@@ -104,7 +109,7 @@ export default async function SalespersonPage({ params, searchParams }: { params
         </div>
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-sm" style={{ minWidth: '62rem' }}>
-            <thead><tr className={eyebrow}>{['Month', 'Bills', 'Sold', 'Returns', 'Returned', 'Net sales', 'Average bill', 'Discount', 'Margin', 'Customers'].map((h, i) =>
+            <thead><tr className={eyebrow}>{['Month', 'Bills', 'Sold', 'Returns', 'Returned', 'Net sales', 'Average bill', 'Discount', ...(withMargin ? ['Margin'] : []), 'Customers'].map((h, i) =>
               <th key={h} scope="col" className={`px-3 py-3 font-bold ${i ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr></thead>
             <tbody>
               {salesMonths.map((m) => {
@@ -113,17 +118,17 @@ export default async function SalespersonPage({ params, searchParams }: { params
                   <tr key={m.month} className="border-t border-grid">
                     <th scope="row" className="px-3 py-2 text-left font-medium text-ink">{monthName(m.month)}</th>
                     {notLoaded
-                      ? <td colSpan={9} className="px-3 py-2 text-left text-ink-muted">Sales sheet not imported yet for this month</td>
-                      : salesCells(m).map((v, i) => <td key={i} className={`tnum whitespace-nowrap px-3 py-2 text-right ${i === 4 ? 'font-semibold text-ink' : 'text-ink-2'}`}>{v}</td>)}
+                      ? <td colSpan={withMargin ? 9 : 8} className="px-3 py-2 text-left text-ink-muted">Sales sheet not imported yet for this month</td>
+                      : salesCells(m, marginVis).map((v, i) => <td key={i} className={`tnum whitespace-nowrap px-3 py-2 text-right ${i === 4 ? 'font-semibold text-ink' : 'text-ink-2'}`}>{v}</td>)}
                   </tr>
                 );
               })}
-              {!salesMonths.length && <tr><td colSpan={10} className="px-3 py-6 text-center text-ink-muted">No bills in this period.</td></tr>}
+              {!salesMonths.length && <tr><td colSpan={withMargin ? 10 : 9} className="px-3 py-6 text-center text-ink-muted">No bills in this period.</td></tr>}
             </tbody>
             {salesMonths.length > 1 && (
               <tfoot><tr className="border-t-2 border-line bg-inset/50">
                 <th scope="row" className="px-3 py-2 text-left font-semibold text-ink">Total</th>
-                {salesCells(r).map((v, i) => <td key={i} className="tnum whitespace-nowrap px-3 py-2 text-right font-semibold text-ink">{v}</td>)}
+                {salesCells(r, marginVis).map((v, i) => <td key={i} className="tnum whitespace-nowrap px-3 py-2 text-right font-semibold text-ink">{v}</td>)}
               </tr></tfoot>
             )}
           </table>
@@ -170,7 +175,7 @@ export default async function SalespersonPage({ params, searchParams }: { params
         </div>
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-sm" style={{ minWidth: '60rem' }}>
-            <thead><tr className={eyebrow}>{['Date', 'Bill', 'Customer', 'Items', 'Amount', 'Discount', 'Margin'].map((h, i) =>
+            <thead><tr className={eyebrow}>{['Date', 'Bill', 'Customer', 'Items', 'Amount', 'Discount', ...(withMargin ? ['Margin'] : [])].map((h, i) =>
               <th key={h} scope="col" className={`px-3 py-3 font-bold ${i < 3 ? 'text-left' : 'text-right'}`}>{h}</th>)}</tr></thead>
             <tbody>
               {bills.rows.map((b) => {
@@ -186,11 +191,11 @@ export default async function SalespersonPage({ params, searchParams }: { params
                     <td className="tnum whitespace-nowrap px-3 py-2 text-right text-ink-2">{formatNumber(b.qty)}</td>
                     <td className={`tnum whitespace-nowrap px-3 py-2 text-right font-medium ${b.amount < 0 ? 'text-status-critical' : 'text-ink'}`}>{formatCurrency(b.amount)}</td>
                     <td className="tnum whitespace-nowrap px-3 py-2 text-right text-ink-2">{b.discount ? formatCurrency(b.discount) : '—'}</td>
-                    <td className="tnum whitespace-nowrap px-3 py-2 text-right text-ink-2">{b.cost !== null && b.amount > 0 ? formatPercent(b.amount - b.cost, b.amount) : '—'}</td>
+                    {withMargin && <td className="tnum whitespace-nowrap px-3 py-2 text-right text-ink-2">{marginVis === 'masked' ? MASK.percent : b.cost !== null && b.amount > 0 ? formatPercent(b.amount - b.cost, b.amount) : '—'}</td>}
                   </tr>
                 );
               })}
-              {!bills.rows.length && <tr><td colSpan={7} className="px-3 py-6 text-center text-ink-muted">No bills in this period.</td></tr>}
+              {!bills.rows.length && <tr><td colSpan={withMargin ? 7 : 6} className="px-3 py-6 text-center text-ink-muted">No bills in this period.</td></tr>}
             </tbody>
           </table>
         </div>

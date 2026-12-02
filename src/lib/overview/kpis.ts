@@ -18,6 +18,7 @@ import { loadDataset } from '@/lib/marketing/store';
 import { getKpis, getOnlineCustomers } from '@/lib/queries/dashboard';
 import { getNewCustomerSummary } from '@/lib/queries/new-customers';
 import type { OverviewKey, OverviewKpi } from './modules';
+import { currentFields, MASK, visibility } from '@/lib/fields';
 
 export type Period = { from: string; to: string; allDates?: boolean };
 
@@ -46,10 +47,17 @@ async function hrKpis({ from, to }: Period): Promise<OverviewKpi[]> {
   const between = (d: string | null | undefined) => !!d && d >= from && d <= to;
   const netSales = sales ? Number(sales[0]?.net ?? 0) : null;
   const incentiveTotal = incentives ? incentives.reduce((s, r) => s + r.total, 0) : null;
+  // OS data visibility, as on /hr: Salary and Attendance masked or left out.
+  const fields = await currentFields();
+  const salaryVis = visibility(fields, 'salary'), attendanceVis = visibility(fields, 'attendance');
   return [
     { label: 'Total employees', value: formatNumber(payroll.length), caption: `${formatNumber(employees.filter((e) => e.status === 'Active').length)} active` },
-    { label: 'Monthly payroll', value: withCtc.length ? formatCurrencyCompact(ctc) : '—', caption: `CTC entered for ${formatNumber(withCtc.length)} of ${formatNumber(payroll.length)}` },
-    { label: 'Attendance', value: counted ? formatPercent(present, counted) : '—', caption: counted ? `${formatNumber(present)} of ${formatNumber(counted)} working days` : 'No attendance yet' },
+    ...(salaryVis === 'hidden' ? [] : [salaryVis === 'masked'
+      ? { label: 'Monthly payroll', value: MASK.money, caption: MASK.restricted }
+      : { label: 'Monthly payroll', value: withCtc.length ? formatCurrencyCompact(ctc) : '—', caption: `CTC entered for ${formatNumber(withCtc.length)} of ${formatNumber(payroll.length)}` }]),
+    ...(attendanceVis === 'hidden' ? [] : [attendanceVis === 'masked'
+      ? { label: 'Attendance', value: MASK.percent, caption: MASK.restricted }
+      : { label: 'Attendance', value: counted ? formatPercent(present, counted) : '—', caption: counted ? `${formatNumber(present)} of ${formatNumber(counted)} working days` : 'No attendance yet' }]),
     { label: 'Sales per employee', value: netSales !== null && payroll.length ? formatCurrencyCompact(netSales / payroll.length) : '—', caption: netSales !== null ? `${formatCurrencyCompact(netSales)} net sales` : 'Sales data not connected here' },
     { label: 'Employees on leave', value: formatNumber(employees.filter((e) => e.status === 'On leave').length) },
     { label: `Incentives payable · ${monthLabel}`, value: incentiveTotal !== null ? formatCurrency(incentiveTotal) : '—', caption: 'For the month the period ends in' },
