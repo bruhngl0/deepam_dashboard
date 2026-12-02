@@ -1,8 +1,9 @@
 import type { Employee } from '@/lib/hr/employees';
 
 /*
- * HR's employee list to Hemparshwa OS for Auth Control: employee ID, name, job title, department, store and status
- * only (no pay, bank, ID or contact details). Auth Control uses it to suggest roles by job title and to flag people
+ * HR's employee list to Hemparshwa OS for Auth Control: employee ID, name, job title, department, store, status, level
+ * (L0-L3), company and store code only (no pay, bank, ID or contact details). Since central Auth Control (Dec 2026) the
+ * OS shows the level, company and store code in its group employee directory; the level never gives access. Auth Control uses it to suggest roles by job title and to flag people
  * who have left but can still sign in; it never changes anyone's access by itself. Sent at the end of every sync.
  */
 
@@ -12,6 +13,7 @@ export type PeoplePush = { received: number; withLogin: number; newTitles: numbe
 export const hrPerson = (e: Employee) => ({
   code: e.employeeCode, name: e.fullName, designation: e.designation, department: e.department,
   store: e.storeName ?? e.storeCode, status: e.status, exitDate: e.exitDate,
+  level: e.employeeLevel, company: e.company, storeCode: e.storeCode,
 });
 
 export async function pushHrPeople(timeoutMs = 60_000): Promise<PeoplePush | null> {
