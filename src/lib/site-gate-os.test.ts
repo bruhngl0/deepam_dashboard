@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearOsSessionCache, osGrant, siteGate, type GateConfig } from './site-gate';
+import { clearOsSessionCache, osFields, osGrant, siteGate, type GateConfig } from './site-gate';
 
 const SECRET = 'x'.repeat(40);
 const ORIGIN = 'https://hemparshwa.com';
@@ -179,7 +179,7 @@ describe('one sign-in from the OS session', () => {
       osSays(limitedAnswer);
       const next = vi.fn(() => NextResponse.next());
       const res = (await siteGate(request('/api/x', 'hos-session=tok-l3'), cfg, { next }))!;
-      expect(next).toHaveBeenCalledWith(access);
+      expect(next).toHaveBeenCalledWith(access, {});
       expect(names(res)).toContain('gate_os');
     });
 
@@ -201,6 +201,30 @@ describe('one sign-in from the OS session', () => {
       const admin = (await siteGate(request('/crm', 'hos-session=tok-l5'), cfg))!;
       expect(names(admin)).not.toContain('gate_os');
       expect(await osGrant(request('/crm', jar(admin)), cfg)).toBeNull();
+    });
+
+    it('carries the masked and hidden fields (phase D) in the access cookie, and nothing more when there are none', async () => {
+      osSays({ ...limitedAnswer, fields: { salary: 'masked', attendance: 'hidden', purchaseCost: 'visible', 'bad key': 'hidden', margin: 'nope' } });
+      const res = (await siteGate(request('/marketing', 'hos-session=tok-f1'), cfg))!;
+      const next = request('/marketing', jar(res));
+      expect(await osGrant(next, cfg)).toEqual(access);
+      expect(await osFields(next, cfg)).toEqual({ salary: 'masked', attendance: 'hidden' });
+      const apiNext = vi.fn(() => NextResponse.next());
+      osSays({ ...limitedAnswer, fields: { salary: 'hidden' } });
+      await siteGate(request('/api/x', 'hos-session=tok-f2'), cfg, { next: apiNext });
+      expect(apiNext).toHaveBeenCalledWith(access, { salary: 'hidden' });
+
+      // No rules: the access cookie is exactly what it was before (no `f`).
+      osSays({ ...limitedAnswer, fields: { salary: 'visible' } });
+      const plain = (await siteGate(request('/marketing', 'hos-session=tok-f3'), cfg))!;
+      const body = /gate_os=([^.;]+)\./.exec(jar(plain))![1];
+      expect(JSON.parse(Buffer.from(body, 'base64url').toString())).not.toHaveProperty('f');
+      expect(await osFields(request('/marketing', jar(plain)), cfg)).toEqual({});
+
+      // An admin or a password sign-in gets none.
+      osSays({ ...limitedAnswer, admin: true, fields: { salary: 'hidden' } });
+      const admin = (await siteGate(request('/crm', 'hos-session=tok-f4'), cfg))!;
+      expect(await osFields(request('/crm', jar(admin)), cfg)).toEqual({});
     });
 
     it('mints what it did before for an OS that sends no access', async () => {

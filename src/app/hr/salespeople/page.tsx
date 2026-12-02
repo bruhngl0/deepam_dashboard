@@ -12,6 +12,7 @@ import { formatCurrency, formatCurrencyCompact, formatDate, formatDateTime, form
 import { button, card, eyebrow, Kpi, KpiGrid, PageHeader } from '@/components/ui';
 import { employeesBySalesperson, salespersonSlug } from '@/lib/hr/employees';
 import { BASE_PATH } from '@/lib/base-path';
+import { currentFields, MASK, visibility } from '@/lib/fields';
 
 export const dynamic = 'force-dynamic';
 
@@ -49,6 +50,11 @@ export default async function SalespeoplePage({ searchParams }: { searchParams: 
   await requireUser();
   const sp = await searchParams;
   const period = salesPeriod(sp);
+  // Profit Margin (OS data visibility): Masked shows ••% and cannot be sorted on; Hidden drops the column.
+  const marginVis = visibility(await currentFields(), 'profitMargin');
+  const columns = marginVis === 'visible' ? COLUMNS
+    : marginVis === 'hidden' ? COLUMNS.filter((c) => c.key !== 'margin')
+      : COLUMNS.map((c) => (c.key === 'margin' ? { ...c, value: () => 0, show: () => MASK.percent } : c));
 
   if (!analyticsConfigured()) {
     return <main className="mx-auto w-full max-w-[92rem] space-y-6 px-4 py-8 sm:px-6 lg:px-8">
@@ -60,9 +66,9 @@ export default async function SalespeoplePage({ searchParams }: { searchParams: 
   const [rows, uncredited, coverage, bounds, asOf, ids] = await Promise.all([salespersonStats(period), uncreditedBills(period), billCoverage(period), billBounds(), analyticsAsOf(), employeesBySalesperson()]);
   // Shown by the employee they are (Employee ID and HR name) where HR's list has them.
   const list = (rows ?? []).map((r) => ({ ...r, name: ids.get(r.empCode)?.fullName ?? r.name }));
-  const sortKey = COLUMNS.some((c) => c.key === one(sp.sort)) || one(sp.sort) === 'name' ? one(sp.sort)! : 'net';
+  const sortKey = (marginVis === 'visible' || one(sp.sort) !== 'margin') && (columns.some((c) => c.key === one(sp.sort)) || one(sp.sort) === 'name') ? one(sp.sort)! : 'net';
   const dir = one(sp.dir) === 'asc' ? 1 : -1;
-  const col = COLUMNS.find((c) => c.key === sortKey);
+  const col = columns.find((c) => c.key === sortKey);
   const sorted = [...list].sort((a, b) => {
     if (sortKey === 'name') return dir * a.name.localeCompare(b.name);
     const x = col!.value(a), y = col!.value(b);
@@ -134,7 +140,9 @@ export default async function SalespeoplePage({ searchParams }: { searchParams: 
               <tr className="text-[11px] font-bold uppercase tracking-[0.09em] text-ink-muted">
                 {sortLink('name', 'Salesperson', 'left')}
                 <th scope="col" className="px-3 py-3 text-left font-bold">Store</th>
-                {COLUMNS.map((c) => sortLink(c.key, c.label, 'right'))}
+                {columns.map((c) => (marginVis === 'masked' && c.key === 'margin'
+                  ? <th key={c.key} scope="col" className="whitespace-nowrap px-3 py-3 text-right font-bold">{c.label}</th>
+                  : sortLink(c.key, c.label, 'right')))}
               </tr>
             </thead>
             <tbody>
@@ -145,10 +153,10 @@ export default async function SalespeoplePage({ searchParams }: { searchParams: 
                     <span className="block text-xs font-normal text-ink-muted">{ids.get(r.empCode)?.employeeCode ?? 'No employee ID'}</span>
                   </th>
                   <td className="whitespace-nowrap px-3 py-2 text-left text-ink-2">{r.storeName ?? r.storeCode ?? '—'}</td>
-                  {COLUMNS.map((c) => <td key={c.key} className="tnum whitespace-nowrap px-3 py-2 text-right text-ink-2">{c.show(r)}</td>)}
+                  {columns.map((c) => <td key={c.key} className="tnum whitespace-nowrap px-3 py-2 text-right text-ink-2">{c.show(r)}</td>)}
                 </tr>
               ))}
-              {!sorted.length && <tr><td colSpan={COLUMNS.length + 2} className="px-3 py-8 text-center text-ink-muted">No salesperson activity in this period.</td></tr>}
+              {!sorted.length && <tr><td colSpan={columns.length + 2} className="px-3 py-8 text-center text-ink-muted">No salesperson activity in this period.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -158,7 +166,7 @@ export default async function SalespeoplePage({ searchParams }: { searchParams: 
         <p><b className="text-ink-2">Employee ID:</b> from HR&rsquo;s employee list. A salesperson whose name on the sales sheet matches no employee shows &ldquo;No employee ID&rdquo;; link them on the employee&rsquo;s page under Employees.</p>
         <p><b className="text-ink-2">Bills, Returns, Net sales:</b> by the salesman printed on the bill. Returns are the negative bills; Net sales is sales less returns.</p>
         <p><b className="text-ink-2">Avg bill, Items, Discount:</b> sales bills only. Discount is the item discount as a share of the price before discount.</p>
-        <p><b className="text-ink-2">Margin:</b> bill amount less the purchase value of its items, on bills where every item has a purchase value.</p>
+        {marginVis !== 'hidden' && <p><b className="text-ink-2">Margin:</b> bill amount less the purchase value of its items, on bills where every item has a purchase value.</p>}
         <p><b className="text-ink-2">Customers:</b> distinct customers billed. Bills with customer: bills matched to a customer by phone. New customers: their first bill since sales history starts (1 May 2026) was with this salesperson. Came back: bought from them on two or more days.</p>
         <p><b className="text-ink-2">Walk-ins served, Shared, Converted:</b> from WalkTrack. Walk-ins they were tagged on; a walk-in served by two people counts for each, and Shared shows how many were also tagged to someone else. Converted: marked as a sale by staff in WalkTrack. Walk-ins are not tied to bills: sales come only from the salesman named on the sales sheet.</p>
         <p><b className="text-ink-2">Driver visits:</b> RC Dashboard visits naming them. <b className="text-ink-2">Calls:</b> marketing calls logged under their name.</p>

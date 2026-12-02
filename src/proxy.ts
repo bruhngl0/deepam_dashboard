@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { BASE_PATH, PEER_URLS } from '@/lib/base-path';
-import { gateAccess, osGrant, siteGate, type GateConfig, type GateModule } from '@/lib/site-gate';
+import { gateAccess, osFields, osGrant, siteGate, type GateConfig, type GateModule, type OsFields } from '@/lib/site-gate';
+import { FIELDS_HEADER } from '@/lib/fields';
 import { ACCESS_HEADER, cleanAccess, decide, scopedStoreParam, serializeAccess } from '@/lib/access';
 import { OVERVIEW_ACCESS_HEADER } from '@/lib/overview/modules';
 import { deskPerson, driversOnly, sessionStillValid } from '@/lib/desk-access';
@@ -97,7 +98,9 @@ async function salesLock(req: NextRequest) {
  * may not do it, otherwise passed on with ACCESS_HEADER, and for the by-location lists (/crm, /daily, the customer
  * export) with `?store=` narrowed to their stores. `grant` null: not limited, passed on unchanged.
  */
-function admit(req: NextRequest, headers: Headers, grant: unknown | null) {
+function admit(req: NextRequest, headers: Headers, grant: unknown | null, fields: OsFields = {}) {
+  // Data visibility (OS phase D): the fields that are not Visible, for the pages and routes (lib/fields.ts).
+  if (Object.keys(fields).length) headers.set(FIELDS_HEADER, JSON.stringify(fields));
   if (grant === null || grant === undefined) return NextResponse.next({ request: { headers } });
   const access = cleanAccess(grant) ?? {};
   headers.set(ACCESS_HEADER, serializeAccess(access));
@@ -130,17 +133,18 @@ export default async function proxy(req: NextRequest) {
   headers.delete(OVERVIEW_ACCESS_HEADER);
   // Likewise what someone signed in from their OS session may do: only admit() sets it.
   headers.delete(ACCESS_HEADER);
+  headers.delete(FIELDS_HEADER);
   const pass = () => NextResponse.next({ request: { headers } });
   const locked = await salesLock(req);
   if (locked) return locked;
   // Someone on a calling-desk login is not signed in from their OS session: the desk keeps working exactly as before
   // (the APIs it loads stay limited to that person).
   const onDesk = !!(await verifySalesSession(req.cookies.get(SALES_SESSION_COOKIE)?.value));
-  const gated = await siteGate(req, gate, { next: (grant) => admit(req, headers, grant), os: !onDesk });
+  const gated = await siteGate(req, gate, { next: (grant, fields) => admit(req, headers, grant, fields), os: !onDesk });
   if (!gated) {
     // The Overview shows a module's figures only to someone signed in to that module.
     if (under(req.nextUrl.pathname, '/flow')) headers.set(OVERVIEW_ACCESS_HEADER, (await gateAccess(req, gate)).join(','));
-    return admit(req, headers, await osGrant(req, gate));
+    return admit(req, headers, await osGrant(req, gate), await osFields(req, gate));
   }
   if (SALES_APIS.includes(req.nextUrl.pathname)) {
     const person = deskPerson(await verifySalesSession(req.cookies.get(SALES_SESSION_COOKIE)?.value));

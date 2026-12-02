@@ -3,6 +3,18 @@
 import Link from 'next/link';
 import { BLOOD_GROUPS, EMPLOYMENT_TYPES, GENDERS, ID_PROOF_TYPES, LEVELS, MARITAL_STATUSES, SALARY_PARTS, STATUSES, WEEKDAYS, type Employee } from '@/lib/hr/employees';
 import { button, card, control, primaryButton } from '@/components/ui';
+import { MASK } from '@/lib/fields';
+
+/**
+ * OS data visibility on an existing employee: Salary or Bank Details that are not Visible are shown read-only (₹ •••• /
+ * last four when Masked, "Not shown" when Hidden) with no input, so the stored values never reach the browser and the
+ * save keeps them as they are (updateEmployee).
+ */
+export type FormRestrictions = { salary?: 'masked' | 'hidden'; bank?: 'masked' | 'hidden' };
+const lastFour = (v: string | null | undefined) => (v ? (v.length > 4 ? `•••• ${v.slice(-4)}` : '••••') : '—');
+function Fixed({ value }: { value: string }) {
+  return <p className={`${control} w-full cursor-not-allowed text-ink-muted`} aria-readonly="true">{value}</p>;
+}
 
 type Options = { stores: { code: string; name: string }[]; departments: string[]; managers: { employeeCode: string; fullName: string }[] };
 
@@ -19,10 +31,14 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 const input = `${control} w-full`;
 
-export function EmployeeForm({ employee, options, action, cancelHref }: {
-  employee: Employee | null; options: Options; action: (form: FormData) => Promise<void>; cancelHref: string;
+export function EmployeeForm({ employee, options, action, cancelHref, restricted = {} }: {
+  employee: Employee | null; options: Options; action: (form: FormData) => Promise<void>; cancelHref: string; restricted?: FormRestrictions;
 }) {
   const e = employee;
+  const salary = e ? restricted.salary : undefined;
+  const bank = e ? restricted.bank : undefined;
+  const fixedSalary = salary === 'masked' ? MASK.money : 'Not shown';
+  const fixedBank = (v: string | null | undefined) => (bank === 'masked' ? lastFour(v) : 'Not shown');
   const t = (name: string, value: string | number | null | undefined, type = 'text', extra: React.InputHTMLAttributes<HTMLInputElement> = {}) =>
     <input name={name} type={type} defaultValue={value ?? ''} className={input} {...extra} />;
   const select = (name: string, value: string | null | undefined, list: readonly (string | { value: string; label: string })[]) =>
@@ -64,19 +80,19 @@ export function EmployeeForm({ employee, options, action, cancelHref }: {
       </Section>
 
       <Section title="Compensation (monthly ₹)">
-        <Field label="Monthly CTC">{t('monthly_ctc', e?.monthlyCtc, 'number', { min: 0, step: '0.01' })}</Field>
+        <Field label="Monthly CTC">{salary ? <Fixed value={fixedSalary} /> : t('monthly_ctc', e?.monthlyCtc, 'number', { min: 0, step: '0.01' })}</Field>
         <Field label="Incentive eligibility">{select('incentive_eligible', e?.incentiveEligible === null || !e ? null : e.incentiveEligible ? 'yes' : 'no', [{ value: 'yes', label: 'Eligible' }, { value: 'no', label: 'Not eligible' }])}</Field>
         <div className="hidden lg:block" />
-        {SALARY_PARTS.map((p) => <Field key={p.key} label={p.label}>{t(`salary_${p.key}`, e?.salaryStructure[p.key], 'number', { min: 0, step: '0.01' })}</Field>)}
+        {SALARY_PARTS.map((p) => <Field key={p.key} label={p.label}>{salary ? <Fixed value={fixedSalary} /> : t(`salary_${p.key}`, e?.salaryStructure[p.key], 'number', { min: 0, step: '0.01' })}</Field>)}
       </Section>
 
       <Section title="Bank details and ID proof">
         <Field label="Bank">{t('bank_name', e?.bankName)}</Field>
         <Field label="Account holder">{t('bank_account_holder', e?.bankAccountHolder)}</Field>
-        <Field label="Account number">{t('bank_account_no', e?.bankAccountNo, 'text', { inputMode: 'numeric', autoComplete: 'off' })}</Field>
-        <Field label="IFSC">{t('bank_ifsc', e?.bankIfsc)}</Field>
+        <Field label="Account number">{bank ? <Fixed value={fixedBank(e?.bankAccountNo)} /> : t('bank_account_no', e?.bankAccountNo, 'text', { inputMode: 'numeric', autoComplete: 'off' })}</Field>
+        <Field label="IFSC">{bank ? <Fixed value={fixedBank(e?.bankIfsc)} /> : t('bank_ifsc', e?.bankIfsc)}</Field>
         <Field label="ID proof">{select('id_proof_type', e?.idProofType, ID_PROOF_TYPES)}</Field>
-        <Field label="ID proof number">{t('id_proof_number', e?.idProofNumber, 'text', { autoComplete: 'off' })}</Field>
+        <Field label="ID proof number">{bank ? <Fixed value={fixedBank(e?.idProofNumber)} /> : t('id_proof_number', e?.idProofNumber, 'text', { autoComplete: 'off' })}</Field>
       </Section>
 
       <Section title="Status">

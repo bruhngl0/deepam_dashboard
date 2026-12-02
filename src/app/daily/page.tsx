@@ -22,6 +22,7 @@ import { filterBox, filterLabel } from '@/components/filter-box';
 import { control, textButton } from '@/components/ui';
 import { withBase } from '@/lib/base-path';
 import { can, currentAccess, locationsFor, osLocation, PATHS, storesFor } from '@/lib/access';
+import { currentFields, MASK, visibility, type Visibility } from '@/lib/fields';
 
 export const dynamic = 'force-dynamic';
 
@@ -67,6 +68,10 @@ export default async function DailyPage({ searchParams }: { searchParams: Promis
   // the page right on its own and the picker to their stores).
   const grant = await currentAccess();
   const allowedStores = storesFor(locationsFor(grant, PATHS.daily, 'view'), 'storeId');
+  // Purchase Cost (OS data visibility): stock at cost shows as ₹ •••• when Masked and is left out when Hidden.
+  const costVis = visibility(await currentFields(), 'purchaseCost');
+  const atCost = (v: string) => (costVis === 'visible' || v === '—' ? v : MASK.money);
+  const showCost = costVis !== 'hidden';
   const requested = Array.isArray(sp.date) ? sp.date[0] : sp.date;
   const today = todayIst();
   const date = isDay(requested) && requested <= today ? requested : today;
@@ -113,10 +118,10 @@ export default async function DailyPage({ searchParams }: { searchParams: Promis
     ['Total units sold', formatNumber(units)],
   ];
   const stockSummary: [string, string][] = [
-    ['Opening stock value', stockTotal ? formatCurrency(stockTotal.opening) : '—'],
+    ['Opening stock value', atCost(stockTotal ? formatCurrency(stockTotal.opening) : '—')],
     ['Stock received', NOT_CONNECTED],
-    ['Stock sold (cost)', stockTotal ? formatCurrency(stockTotal.sold) : '—'],
-    ['Closing stock', stockTotal ? formatCurrency(stockTotal.closing) : '—'],
+    ['Stock sold (cost)', atCost(stockTotal ? formatCurrency(stockTotal.sold) : '—')],
+    ['Closing stock', atCost(stockTotal ? formatCurrency(stockTotal.closing) : '—')],
   ];
   const unassignedRc = rc && !store ? rc.day.filter((d) => !d.storeCode).reduce((n, d) => n + d.visits, 0) : 0;
   const rcDay = rc ? rc.day.filter((d) => inStore(d.storeCode)) : [];
@@ -134,6 +139,7 @@ export default async function DailyPage({ searchParams }: { searchParams: Promis
     date, scope: scopeName ?? 'All stores', columns, summary, stockAsOf,
     rc: rc ? { unassigned: unassignedRc } : null,
     calls: crm.calls,
+    costVis,
   });
   const colSpan = columns.length + 2;
   const rcCell = (pick: (r: NonNullable<Column['rc']>) => string) => (c: Column) => (c.rc ? pick(c.rc) : '—');
@@ -162,7 +168,7 @@ export default async function DailyPage({ searchParams }: { searchParams: Promis
       </header>
 
       <section aria-label="Summary" className="mb-3 space-y-2.5">
-        {[{ items: summary, cols: 'lg:grid-cols-7' }, { items: stockSummary, cols: 'lg:grid-cols-4' }].map(({ items, cols }, i) => (
+        {[{ items: summary, cols: 'lg:grid-cols-7' }, ...(showCost ? [{ items: stockSummary, cols: 'lg:grid-cols-4' }] : [])].map(({ items, cols }, i) => (
           <div key={i} className={`grid grid-cols-2 gap-2.5 sm:grid-cols-4 ${cols}`}>
             {items.map(([k, v]) => (
               <div key={k} className="rounded-xl bg-inset px-3 py-2.5">
@@ -203,11 +209,15 @@ export default async function DailyPage({ searchParams }: { searchParams: Promis
               <Row label="Average bill value" columns={columns} value={(c) => (c.bills ? formatCurrency(c.sales / c.bills) : '—')} total={bills ? formatCurrency(sales / bills) : '—'} />
               <Row label="Total units sold" columns={columns} value={(c) => formatNumber(c.units)} total={formatNumber(units)} />
 
-              <Section label={`Stock value at cost${stockAsOf ? ` · from the stock report of ${stockAsOf}` : ' · no stock report'}`} colSpan={colSpan} />
-              <Row label="Opening stock value" columns={columns} value={(c) => (c.value ? formatCurrency(c.value.opening) : '—')} total={stockTotal ? formatCurrency(stockTotal.opening) : '—'} />
-              <Row label="Stock received" columns={columns} value={() => '—'} total={NOT_CONNECTED} strong={false} />
-              <Row label="Stock sold (cost)" columns={columns} value={(c) => (c.value ? formatCurrency(c.value.sold) : '—')} total={stockTotal ? formatCurrency(stockTotal.sold) : '—'} />
-              <Row label="Closing stock" columns={columns} value={(c) => (c.value ? formatCurrency(c.value.closing) : '—')} total={stockTotal ? formatCurrency(stockTotal.closing) : '—'} />
+              {showCost && (
+                <>
+                  <Section label={`Stock value at cost${stockAsOf ? ` · from the stock report of ${stockAsOf}` : ' · no stock report'}`} colSpan={colSpan} />
+                  <Row label="Opening stock value" columns={columns} value={(c) => atCost(c.value ? formatCurrency(c.value.opening) : '—')} total={atCost(stockTotal ? formatCurrency(stockTotal.opening) : '—')} />
+                  <Row label="Stock received" columns={columns} value={() => '—'} total={NOT_CONNECTED} strong={false} />
+                  <Row label="Stock sold (cost)" columns={columns} value={(c) => atCost(c.value ? formatCurrency(c.value.sold) : '—')} total={atCost(stockTotal ? formatCurrency(stockTotal.sold) : '—')} />
+                  <Row label="Closing stock" columns={columns} value={(c) => atCost(c.value ? formatCurrency(c.value.closing) : '—')} total={atCost(stockTotal ? formatCurrency(stockTotal.closing) : '—')} />
+                </>
+              )}
 
               <Section label={`Driver visits (RC Dashboard)${rc ? '' : ` · ${UNAVAILABLE}`}`} colSpan={colSpan} />
               <Row label="Visits" columns={columns} value={rcCell((r) => formatNumber(r.visits))} total={rcTotal ? formatNumber(rcTotal.visits) : '—'} />
@@ -217,13 +227,13 @@ export default async function DailyPage({ searchParams }: { searchParams: Promis
 
               <Section label={`Stock alerts (Vendor Intelligence)${stock ? ` · stock as of ${formatDate(`${stock.asOf}T12:00:00+05:30`)}` : ` · ${UNAVAILABLE}`}`} colSpan={colSpan} />
               <Row label={`Aged stock (over ${stock?.rules.agedDays ?? 90} days)`} columns={columns} value={stockCell((s) => `${formatNumber(s.agedUnits)} units`)} total={stock ? `${formatNumber(sum((c) => c.stock?.agedUnits ?? 0))} units` : '—'} />
-              <Row label="Aged stock at cost" columns={columns} value={stockCell((s) => formatCurrency(s.agedCost))} total={stock ? formatCurrency(sum((c) => c.stock?.agedCost ?? 0)) : '—'} />
+              {showCost && <Row label="Aged stock at cost" columns={columns} value={stockCell((s) => atCost(formatCurrency(s.agedCost)))} total={stock ? atCost(formatCurrency(sum((c) => c.stock?.agedCost ?? 0))) : '—'} />}
               <Row label="Fast sellers running low" columns={columns} value={stockCell((s) => formatNumber(s.low))} total={stock ? formatNumber(sum((c) => c.stock?.low ?? 0)) : '—'} />
             </tbody>
           </table>
         </div>
         <div className="border-t border-grid px-4 py-3 text-xs leading-relaxed text-ink-muted">
-          {stockAsOf && <p>Stock value at cost starts from the stock report of {stockAsOf} and takes off the purchase value of everything billed since (or adds back what was billed between this day and the report). Stock received is not connected yet, so goods received after the report are not in it; a new stock report in Hemparshwa resets it. Stores the report does not cover show —.</p>}
+          {stockAsOf && showCost && <p>Stock value at cost starts from the stock report of {stockAsOf} and takes off the purchase value of everything billed since (or adds back what was billed between this day and the report). Stock received is not connected yet, so goods received after the report are not in it; a new stock report in Hemparshwa resets it. Stores the report does not cover show —.</p>}
           <p>Sales arrive from Hemparshwa OS every few hours{crm.salesThrough ? `; the latest bill loaded is from ${formatDateTime(crm.salesThrough)}` : ''}. Walk-ins arrive from WalkTrack within a minute.</p>
           {rc && <p>Commission not yet paid: commission on visits up to this day that is not marked Paid in RC, and how many visits. {unassignedRc ? `${formatNumber(unassignedRc)} visit${unassignedRc === 1 ? '' : 's'} this day had no store recorded and count only in the Total.` : ''}</p>}
           {stock && <p>Fast sellers: products that sold at least {stock.rules.fastSellerMinSold} units across all stores in the {stock.rules.fastSellerDays} days to {formatDate(`${stock.salesThrough}T12:00:00+05:30`)}, with {stock.rules.lowStockMax} unit or fewer left in that store. Sales are not recorded per store.</p>}
@@ -252,12 +262,12 @@ export default async function DailyPage({ searchParams }: { searchParams: Promis
         </Finding>
       </div>
 
-      {stock && <StockDetail stock={store ? { ...stock, stores: stock.stores.filter((s) => storeMatches(store, s.storeCode)) } : stock} names={new Map(columns.map((c) => [c.storeCode, c.name]))} />}
+      {stock && <StockDetail stock={store ? { ...stock, stores: stock.stores.filter((s) => storeMatches(store, s.storeCode)) } : stock} names={new Map(columns.map((c) => [c.storeCode, c.name]))} costVis={costVis} />}
     </main>
   );
 }
 
-function StockDetail({ stock, names }: { stock: StockAlerts; names: Map<string, string> }) {
+function StockDetail({ stock, names, costVis }: { stock: StockAlerts; names: Map<string, string>; costVis: Visibility }) {
   const stores = stock.stores.filter((s) => s.aged.items.length || s.lowFastSellers.length);
   if (!stores.length) return null;
   return (
@@ -273,7 +283,7 @@ function StockDetail({ stock, names }: { stock: StockAlerts; names: Map<string, 
           {s.aged.items.length > 0 && (
             <div>
               <p className="text-sm font-medium text-ink">Costliest aged stock</p>
-              <ul className="mt-1 text-sm text-ink-2">{s.aged.items.map((r) => <li key={`${r.vendor}-${r.item}`} className="tnum">{r.vendor} · {r.item}: {formatNumber(r.units)} units, {formatCurrency(r.cost)}, oldest from {formatDate(`${r.oldestInward}T12:00:00+05:30`)}</li>)}</ul>
+              <ul className="mt-1 text-sm text-ink-2">{s.aged.items.map((r) => <li key={`${r.vendor}-${r.item}`} className="tnum">{r.vendor} · {r.item}: {formatNumber(r.units)} units, {costVis === 'hidden' ? '' : `${costVis === 'masked' ? MASK.money : formatCurrency(r.cost)}, `}oldest from {formatDate(`${r.oldestInward}T12:00:00+05:30`)}</li>)}</ul>
             </div>
           )}
         </Finding>
@@ -310,6 +320,7 @@ function dailyText(d: {
   stockAsOf: string | null;
   rc: { unassigned: number } | null;
   calls: DailyCrm['calls'];
+  costVis: Visibility;
 }): string {
   const cur = formatCurrency;
   const pct = (part: number, whole: number) => (whole ? formatPercent(part, whole) : '—');
@@ -350,8 +361,9 @@ function dailyText(d: {
             ...(c.rc.owedVisits ? [`Not yet paid: ${cur(c.rc.owed)} (${formatNumber(c.rc.owedVisits)} visits)`] : []),
           ]
         : ['No driver visits']);
-    block(`Stock at cost${d.stockAsOf ? ` (stock report of ${d.stockAsOf})` : ''}`, c.value
-      ? [`Opening: ${cur(c.value.opening)}`, `Sold: ${cur(c.value.sold)}`, `Closing: ${cur(c.value.closing)}`]
+    const atCost = (n: number) => (d.costVis === 'masked' ? MASK.money : cur(n));
+    if (d.costVis !== 'hidden') block(`Stock at cost${d.stockAsOf ? ` (stock report of ${d.stockAsOf})` : ''}`, c.value
+      ? [`Opening: ${atCost(c.value.opening)}`, `Sold: ${atCost(c.value.sold)}`, `Closing: ${atCost(c.value.closing)}`]
       : ['Not in the stock report']);
   }
 

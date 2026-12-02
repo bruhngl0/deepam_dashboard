@@ -15,6 +15,7 @@ import { storeMatches } from '@/lib/store-filter';
 import { todayIst } from '@/lib/queries/daily';
 import { formatCurrency, formatCurrencyCompact, formatNumber, formatPercent } from '@/lib/format';
 import { card, eyebrow, Kpi, KpiGrid, PageHeader, SectionLabel } from '@/components/ui';
+import { currentFields, MASK, visibility } from '@/lib/fields';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,6 +49,10 @@ export default async function HrOverviewPage({ searchParams }: { searchParams: P
   const month = today.slice(0, 7);
   const monthLabel = new Date(`${month}-01T00:00:00Z`).toLocaleString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
   const periodLabel = rangeLabel(from, today);
+  // OS data visibility: Salary (payroll) and Attendance show masked when Masked and are left out when Hidden.
+  const fields = await currentFields();
+  const salaryVis = visibility(fields, 'salary');
+  const attendanceVis = visibility(fields, 'attendance');
 
   const employees = (await listEmployees()).filter((e) => storeMatches(stores, e.storeCode) && (!dept || e.department === dept));
   const [attendance, sales, incentives, storeCodes] = await Promise.all([
@@ -82,10 +87,12 @@ export default async function HrOverviewPage({ searchParams }: { searchParams: P
       <KpiGrid>
         <Kpi label="Total employees" value={formatNumber(payroll.length)} href="/hr/employees"
           caption={`${formatNumber(employees.filter((e) => e.status === 'Active').length)} active · ${formatNumber(employees.length - payroll.length)} resigned or exited`} />
-        <Kpi label="Monthly payroll" value={withCtc.length ? formatCurrencyCompact(ctc) : '—'}
-          caption={withCtc.length === payroll.length ? 'Monthly CTC of everyone on the payroll' : `CTC entered for ${formatNumber(withCtc.length)} of ${formatNumber(payroll.length)}`} />
-        <Kpi label="Attendance" value={attendance.counted ? formatPercent(attendance.present, attendance.counted) : '—'} href="/hr/attendance"
-          caption={attendance.counted ? `${formatNumber(attendance.present)} of ${formatNumber(attendance.counted)} working days` : 'No attendance yet: biometric not connected'} />
+        {salaryVis === 'visible' && <Kpi label="Monthly payroll" value={withCtc.length ? formatCurrencyCompact(ctc) : '—'}
+          caption={withCtc.length === payroll.length ? 'Monthly CTC of everyone on the payroll' : `CTC entered for ${formatNumber(withCtc.length)} of ${formatNumber(payroll.length)}`} />}
+        {salaryVis === 'masked' && <Kpi label="Monthly payroll" value={MASK.money} caption={MASK.restricted} />}
+        {attendanceVis === 'visible' && <Kpi label="Attendance" value={attendance.counted ? formatPercent(attendance.present, attendance.counted) : '—'} href="/hr/attendance"
+          caption={attendance.counted ? `${formatNumber(attendance.present)} of ${formatNumber(attendance.counted)} working days` : 'No attendance yet: biometric not connected'} />}
+        {attendanceVis === 'masked' && <Kpi label="Attendance" value={MASK.percent} href="/hr/attendance" caption={MASK.restricted} />}
         <Kpi label="Sales per employee" value={netSales !== null && payroll.length ? formatCurrencyCompact(netSales / payroll.length) : '—'} href="/hr/performance"
           caption={netSales !== null ? `${formatCurrencyCompact(netSales)} net sales ÷ ${formatNumber(payroll.length)} employees${salesStaff ? ` · ${formatCurrencyCompact(netSales / salesStaff)} per sales staff` : ''}` : 'Sales data not connected here'} />
         <Kpi label="Employees on leave" value={formatNumber(onLeave.length)} href="/hr/employees?status=On+leave"
@@ -100,7 +107,7 @@ export default async function HrOverviewPage({ searchParams }: { searchParams: P
       <section className={`${card} overflow-hidden`}>
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-sm" style={{ minWidth: '40rem' }}>
-            <thead><tr className={eyebrow}>{['Department', 'Employees', 'Active', 'On leave', 'Monthly payroll'].map((h, i) =>
+            <thead><tr className={eyebrow}>{['Department', 'Employees', 'Active', 'On leave', ...(salaryVis === 'hidden' ? [] : ['Monthly payroll'])].map((h, i) =>
               <th key={h} scope="col" className={`px-4 py-3 font-bold ${i ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr></thead>
             <tbody>
               {departments.map((d) => (
@@ -109,7 +116,8 @@ export default async function HrOverviewPage({ searchParams }: { searchParams: P
                   <td className="tnum px-4 py-2 text-right text-ink">{formatNumber(d.total)}</td>
                   <td className="tnum px-4 py-2 text-right text-ink-2">{formatNumber(d.active)}</td>
                   <td className="tnum px-4 py-2 text-right text-ink-2">{d.leave ? formatNumber(d.leave) : '—'}</td>
-                  <td className="tnum px-4 py-2 text-right text-ink-2">{d.ctcKnown ? <>{formatCurrency(d.ctc)}{d.ctcKnown < d.paid && <span className="block text-xs text-ink-muted">{d.ctcKnown} of {d.paid} entered</span>}</> : '—'}</td>
+                  {salaryVis === 'masked' && <td className="tnum px-4 py-2 text-right text-ink-2">{MASK.money}</td>}
+                  {salaryVis === 'visible' && <td className="tnum px-4 py-2 text-right text-ink-2">{d.ctcKnown ? <>{formatCurrency(d.ctc)}{d.ctcKnown < d.paid && <span className="block text-xs text-ink-muted">{d.ctcKnown} of {d.paid} entered</span>}</> : '—'}</td>}
                 </tr>
               ))}
             </tbody>

@@ -13,6 +13,7 @@ import { monthToDate, pickRange, pickStores, rangeLabel } from '@/lib/module-fil
 import { storeMatches } from '@/lib/store-filter';
 import { formatDateTime, formatNumber, formatPercent } from '@/lib/format';
 import { card, Kpi, KpiGrid, PageHeader } from '@/components/ui';
+import { currentFields, MASK, visibility } from '@/lib/fields';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,6 +32,9 @@ const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) 
 export default async function AttendancePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireUser();
   const sp = await searchParams;
+  // Attendance (OS data visibility): Masked shows the people with "Restricted" in place of their days and totals;
+  // Hidden leaves the figures and the grid out. The marks are not read at all unless Visible.
+  const attVis = visibility(await currentFields(), 'attendance');
   const picked = pickRange(sp, monthToDate());
   const to = picked.to!;
   const capped = addDays(to, -(MAX_DAYS - 1)) > picked.from!;
@@ -42,7 +46,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
 
   const [all, marks, machine] = await Promise.all([
     listEmployees(),
-    db.execute(sql`SELECT employee_code, to_char(day, 'YYYY-MM-DD') AS day, status, source,
+    attVis !== 'visible' ? [] : db.execute(sql`SELECT employee_code, to_char(day, 'YYYY-MM-DD') AS day, status, source,
       to_char(in_at AT TIME ZONE 'Asia/Kolkata', 'HH24:MI') AS in_t, to_char(out_at AT TIME ZONE 'Asia/Kolkata', 'HH24:MI') AS out_t
       FROM attendance_days WHERE day BETWEEN ${from} AND ${to}`),
     punchStatus(from, to).catch(() => null),
@@ -88,6 +92,26 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
       )}
       {noBiometric > 0 && <p className="text-xs text-ink-muted">{formatNumber(noBiometric)} employees on the payroll have no Biometric ID yet, so their punches can&rsquo;t be matched.</p>}
 
+      {attVis === 'hidden' && <p className={`${card} p-4 text-sm text-ink-2`}>Your access does not show attendance figures.</p>}
+      {attVis === 'masked' && (
+        <section className={`${card} overflow-hidden`}>
+          <table className="w-full border-collapse text-xs">
+            <thead><tr className="text-ink-muted"><th scope="col" className="px-3 py-2 text-left font-bold">Employee</th><th scope="col" className="px-3 py-2 text-right font-bold">Attendance</th></tr></thead>
+            <tbody>
+              {people.map((e) => (
+                <tr key={e.employeeCode} className="border-t border-grid">
+                  <th scope="row" className="whitespace-nowrap px-3 py-1.5 text-left font-medium text-ink">
+                    <Link href={`/hr/employees/${e.employeeCode}`} className="hover:text-accent hover:underline">{e.fullName}</Link>
+                    <span className="ml-1 font-normal text-ink-muted">{e.employeeCode}</span>
+                  </th>
+                  <td className="px-3 py-1.5 text-right text-ink-muted">{MASK.restricted}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+      {attVis === 'visible' && <>
       <KpiGrid columns={5}>
         <Kpi label="Attendance" value={counted.length ? formatPercent(present, counted.length) : '—'} caption="Days present ÷ working days" />
         <Kpi label="Present days" value={byKey.size ? formatNumber(count('Present') + count('Half day') / 2) : '—'} />
@@ -132,6 +156,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
           </table>
         </div>
       </section>
+      </>}
     </main>
   );
 }
