@@ -79,7 +79,7 @@ function toEmployee(r: Record<string, unknown>): Employee {
 }
 
 export async function listEmployees(): Promise<Employee[]> {
-  return rowsOf<Record<string, unknown>>(await db.execute(sql`${SELECT} ORDER BY e.department NULLS LAST, e.employee_code`)).map(toEmployee);
+  return rowsOf<Record<string, unknown>>(await db.execute(sql`${SELECT} ORDER BY lower(e.full_name), e.employee_code`)).map(toEmployee);
 }
 
 export async function getEmployee(code: string): Promise<Employee | null> {
