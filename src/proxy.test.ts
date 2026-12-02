@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import proxy from './proxy';
 import { SALES_SESSION_COOKIE, salesSessionToken } from '@/lib/sales-session';
 import { BASE_PATH } from '@/lib/base-path';
+import { clearOsSessionCache } from '@/lib/site-gate';
 
 // As Next hands requests to the proxy: under the basePath, which nextUrl.pathname leaves out.
 const request = (path: string, headers: HeadersInit = {}) =>
@@ -53,5 +54,41 @@ describe('driver caller lock', () => {
       expect(res.status, path).not.toBe(303);
       expect(res.status, path).not.toBe(403);
     }
+  });
+});
+
+describe('one sign-in from the OS session', () => {
+  const fetchMock = vi.fn();
+  beforeEach(() => {
+    clearOsSessionCache();
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('GATE_PASSWORD_MARKETING', 'm-pw');
+    vi.stubEnv('GATE_PASSWORD_HR', 'h-pw');
+    vi.stubEnv('ADMIN_SSO_SECRET', 'x'.repeat(40));
+    vi.stubEnv('HEMPARSHWA_INTEGRATION_TOKEN', 'bearer');
+    vi.stubEnv('SALES_SESSION_SECRET', 's'.repeat(40));
+    fetchMock.mockReset();
+    fetchMock.mockResolvedValue(Response.json({ signedIn: true, sub: 'DBYA0001', name: 'A', admin: true, mods: [], logins: [] }));
+    vi.stubGlobal('fetch', fetchMock);
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it('lets an OS admin into a module without a password', async () => {
+    const res = await proxy(request('/hr', { cookie: 'hos-session=tok' }));
+    expect(res.status).toBe(303);
+    expect(new URL(res.headers.get('location')!).pathname).toBe(`${BASE_PATH}/hr`);
+    expect(res.headers.getSetCookie().every((c) => c.includes('Max-Age=600;'))).toBe(true);
+  });
+
+  it('keeps a calling-desk login on the desk, its APIs limited to that person, without asking OS', async () => {
+    const cookie = `${SALES_SESSION_COOKIE}=${await salesSessionToken('DBYA0012')}; hos-session=tok`;
+    expect(lockedTo(await proxy(request('/hr', { cookie })))).toBe(`${BASE_PATH}/sales/workspace`);
+    const api = await proxy(request('/api/marketing/dataset', { cookie }));
+    expect(api.headers.get('x-middleware-request-x-deepam-sales-only')).toBe('DBYA0012');
+    expect(api.headers.getSetCookie()).toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

@@ -21,6 +21,14 @@
  * or builds (`next`, GATE_PATH, ...) is inside the app, without the basePath, which is added only to what the browser
  * sees (Location headers, the form's action) and to cookie paths, so apps on the same host keep their cookies apart.
  *
+ * One sign-in (phase 3a): someone signed in to Hemparshwa OS carries its `hos-session` cookie (path "/", so every app on
+ * the host gets it). A request that passes no password here, but has that cookie, is checked with OS
+ * (POST {HEMPARSHWA_URL}/api/integration/session, bearer HEMPARSHWA_INTEGRATION_TOKEN, `cfg.osApp`); OS answers with
+ * what the one-minute passes would carry (admin, mods, logins). When that covers the path, the same cookies a pass
+ * sets are minted, but for OS_GRANT_SECONDS only, so a change in Auth Control or an OS sign-out lands within minutes.
+ * Answers are kept in memory for a minute per token. Without the token env, or with OS unreachable, nothing changes.
+ * The module passwords stay as a backup.
+ *
  * The same file is copied into CRM, Vendor Intelligence, RC Dashboard and WalkTrack;
  * keep the copies identical.
  */
@@ -40,6 +48,10 @@ export type GateConfig = {
   moduleFor: (pathname: string) => GateModule | 'any' | null;
   /** The app's own logins (admin, staff, store counters) to sign the Hemparshwa admin in to as well. */
   adminCookies?: () => GateCookie[] | Promise<GateCookie[]>;
+  /** The app's own logins for someone OS lets in to some modules only: OS's `logins` say which. */
+  moduleCookies?: (logins: string[]) => GateCookie[] | Promise<GateCookie[]>;
+  /** This app's name in OS's session check ('crm', 'vendor', ...); without it the OS session is not consulted. */
+  osApp?: string;
   /**
    * Base URLs (origin + basePath, no trailing slash) of the other Deepam apps this one links to through GO_PATH. A bare
    * origin is a peer with no basePath (Hemparshwa OS, or an app still on its own subdomain).
@@ -61,6 +73,10 @@ const ADMIN_MAX_AGE = 60 * 60 * 24 * 30;
 const FRESH_COOKIE = 'gate_admin_fresh';
 const FRESH_MAX_AGE = 60 * 60;
 const PASS_SECONDS = 60;
+/** Everything minted from an OS session lives this long at most. */
+export const OS_GRANT_SECONDS = 10 * 60;
+/** Hemparshwa OS's session cookie (set by OS on path "/"). */
+export const OS_SESSION_COOKIE = 'hos-session';
 const encoder = new TextEncoder();
 
 async function sha256(text: string) {
@@ -199,7 +215,8 @@ const ssoSecret = () => {
   return secret && secret.length >= 32 ? secret : null;
 };
 
-type AdminClaims = { sub: string; name: string; role: 'admin'; aud?: string; exp: number };
+/** `os`: an admin session minted from an OS session (short, never renewed here, no onward passes). */
+type AdminClaims = { sub: string; name: string; role: 'admin'; aud?: string; exp: number; os?: boolean };
 
 /** `<base64url JSON>.<base64url HMAC-SHA256 of the first part>` under ADMIN_SSO_SECRET; null when forged, expired or not an admin. */
 async function readSigned(token: string | null | undefined): Promise<AdminClaims | null> {
@@ -232,18 +249,35 @@ async function adminPassValid(req: NextRequest, cfg: GateConfig, pass: string | 
 /** The admin session this app keeps once a pass has been accepted (see ADMIN_COOKIE). */
 const adminSession = (req: NextRequest) => readSigned(req.cookies.get(ADMIN_COOKIE)?.value);
 
-/** Every cookie that signs the admin in here: each module, the app's own logins, the admin session and the freshness marker. */
-async function adminCookies(cfg: GateConfig, claims: AdminClaims): Promise<GateCookie[]> {
+const capped = (cookies: GateCookie[], ttl?: number) => (ttl ? cookies.map((c) => ({ ...c, maxAge: Math.min(c.maxAge, ttl) })) : cookies);
+
+/** The cookie of each module in `mods` (those with a password), plus the app's own logins named in `logins`. */
+async function moduleCookies(cfg: GateConfig, mods: string[], logins: string[], ttl?: number): Promise<GateCookie[]> {
+  const cookies: GateCookie[] = [];
+  for (const m of cfg.modules) {
+    const password = passwordOf(m);
+    if (password && mods.includes(m.key)) cookies.push({ name: cookieName(m), value: await tokenFor(m, password), maxAge: MAX_AGE });
+  }
+  cookies.push(...((await cfg.moduleCookies?.(logins)) ?? []));
+  return capped(cookies, ttl);
+}
+
+/**
+ * Every cookie that signs the admin in here: each module, the app's own logins, the admin session and the freshness
+ * marker. With `ttl` (an OS session), everything, the signed session included, lasts that long at most.
+ */
+async function adminCookies(cfg: GateConfig, claims: AdminClaims, ttl?: number): Promise<GateCookie[]> {
   const cookies: GateCookie[] = [];
   for (const m of cfg.modules) {
     const password = passwordOf(m);
     if (password) cookies.push({ name: cookieName(m), value: await tokenFor(m, password), maxAge: MAX_AGE });
   }
   cookies.push(...((await cfg.adminCookies?.()) ?? []));
-  const session: AdminClaims = { sub: claims.sub, name: claims.name, role: 'admin', exp: Math.floor(Date.now() / 1000) + ADMIN_MAX_AGE };
+  const session: AdminClaims = { sub: claims.sub, name: claims.name, role: 'admin', exp: Math.floor(Date.now() / 1000) + (ttl ?? ADMIN_MAX_AGE) };
+  if (ttl) session.os = true;
   cookies.push({ name: ADMIN_COOKIE, value: await signed(session), maxAge: ADMIN_MAX_AGE });
   cookies.push({ name: FRESH_COOKIE, value: '1', maxAge: FRESH_MAX_AGE });
-  return cookies;
+  return capped(cookies, ttl);
 }
 
 function withCookies(cfg: GateConfig, response: NextResponse, cookies: GateCookie[]) {
@@ -285,7 +319,9 @@ async function goToPeer(req: NextRequest, cfg: GateConfig) {
   if (!peer) return new NextResponse('Unknown app', { status: 400 });
   const session = await adminSession(req);
   let location = target.toString();
-  if (session) {
+  // An admin signed in through their OS session gets no pass: the peer checks the same OS session itself, so a change
+  // in Auth Control still lands there within minutes (a pass would give the peer a 30-day admin session).
+  if (session && !session.os) {
     const pass = await signed({ sub: session.sub, name: session.name, role: 'admin', aud: peer, exp: Math.floor(Date.now() / 1000) + PASS_SECONDS });
     // `next` is inside the peer: its basePath (the peer base's path) comes off.
     const next = target.pathname.slice(new URL(peer).pathname.replace(/\/+$/, '').length) || '/';
@@ -294,7 +330,87 @@ async function goToPeer(req: NextRequest, cfg: GateConfig) {
   return new NextResponse(null, { status: 303, headers: { Location: location, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
 }
 
-/** Returns the response to send instead of the page, or null to let the request through. */
+type OsAnswer = { admin: boolean; mods: string[]; logins: string[]; sub: string; name: string } | null;
+const OS_CACHE_MS = 60_000;
+// OS down or erroring: no answer, remembered briefly so each request does not wait for the timeout again.
+const OS_ERROR_CACHE_MS = 15_000;
+const osCache = new Map<string, { answer: OsAnswer; until: number }>();
+
+/** Forgets every remembered OS answer (tests). */
+export function clearOsSessionCache() {
+  osCache.clear();
+}
+
+/**
+ * What Hemparshwa OS says the holder of `token` may open in this app: null when signed out, without access, or when OS
+ * cannot be asked. The token goes to OS's session API and nowhere else; it is never logged, and kept only as a hash.
+ */
+async function osAnswer(token: string, app: string): Promise<OsAnswer> {
+  const bearer = process.env.HEMPARSHWA_INTEGRATION_TOKEN;
+  if (!bearer) return null;
+  const key = `${hex(await sha256(token))}:${app}`;
+  const now = Date.now();
+  const hit = osCache.get(key);
+  if (hit && hit.until > now) return hit.answer;
+  if (osCache.size > 5000) for (const [k, v] of osCache) if (v.until <= now) osCache.delete(k);
+
+  const base = (process.env.HEMPARSHWA_URL || 'https://hemparshwa.com').replace(/\/+$/, '');
+  let answer: OsAnswer = null;
+  let ttl = OS_CACHE_MS;
+  try {
+    const res = await fetch(`${base}/api/integration/session`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${bearer}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token, app }),
+      signal: AbortSignal.timeout(3000),
+      cache: 'no-store',
+    });
+    if (!res.ok) throw new Error(`OS session check: HTTP ${res.status}`);
+    const body = await res.json();
+    if (body?.signedIn === true) {
+      answer = {
+        admin: body.admin === true,
+        mods: Array.isArray(body.mods) ? body.mods.map(String) : [],
+        logins: Array.isArray(body.logins) ? body.logins.map(String) : [],
+        sub: String(body.sub ?? ''),
+        name: String(body.name ?? ''),
+      };
+    }
+  } catch {
+    answer = null;
+    ttl = OS_ERROR_CACHE_MS;
+  }
+  osCache.set(key, { answer, until: now + ttl });
+  return answer;
+}
+
+/**
+ * Signs in someone whose OS session covers `need`, with the cookies the equivalent pass sets (OS_GRANT_SECONDS long):
+ * a page is sent back to itself so they apply, an API request goes on with them (`next`). Null: no grant for this path.
+ */
+async function osSignIn(req: NextRequest, cfg: GateConfig, need: GateModule | 'any', next: () => NextResponse): Promise<NextResponse | null> {
+  const token = req.cookies.get(OS_SESSION_COOKIE)?.value;
+  if (!cfg.osApp || !token) return null;
+  const answer = await osAnswer(token, cfg.osApp);
+  if (!answer) return null;
+
+  let cookies: GateCookie[];
+  if (answer.admin && ssoSecret()) {
+    cookies = await adminCookies(cfg, { sub: answer.sub, name: answer.name, role: 'admin', exp: 0 }, OS_GRANT_SECONDS);
+  } else {
+    // Without ADMIN_SSO_SECRET no admin session can be signed: an admin gets every module and the admin logins instead.
+    const mods = answer.admin ? cfg.modules.map((m) => m.key) : answer.mods;
+    // Only modules whose cookie can be minted count, or the redirect below would come straight back here.
+    const opened = cfg.modules.filter((m) => mods.includes(m.key) && passwordOf(m));
+    if (!opened.some((m) => need === 'any' || m === need)) return null;
+    cookies = await moduleCookies(cfg, mods, answer.logins, OS_GRANT_SECONDS);
+    if (answer.admin) cookies.push(...capped((await cfg.adminCookies?.()) ?? [], OS_GRANT_SECONDS));
+  }
+  const { pathname, search } = req.nextUrl;
+  if (pathname.startsWith('/api/')) return withCookies(cfg, next(), cookies);
+  return withCookies(cfg, redirect(req, cfg, pathname + search), cookies);
+}
+
 /** The module keys this visitor is signed in to, plus `admin` for the Hemparshwa admin. */
 export async function gateAccess(req: NextRequest, cfg: GateConfig): Promise<string[]> {
   if ((await adminSession(req)) || process.env.NODE_ENV !== 'production') return ['admin'];
@@ -303,7 +419,15 @@ export async function gateAccess(req: NextRequest, cfg: GateConfig): Promise<str
   return keys;
 }
 
-export async function siteGate(req: NextRequest, cfg: GateConfig): Promise<NextResponse | null> {
+/**
+ * Returns the response to send instead of the page, or null to let the request through. A request let in by its OS
+ * session on an API path gets `next()` (default NextResponse.next()) with the new cookies; `os: false` skips the OS check.
+ */
+export async function siteGate(
+  req: NextRequest,
+  cfg: GateConfig,
+  opts: { next?: () => NextResponse; os?: boolean } = {},
+): Promise<NextResponse | null> {
   const { pathname, search } = req.nextUrl;
   if (pathname === ADMIN_PASS_PATH && req.method === 'GET') return adminSignIn(req, cfg);
   if (pathname === GO_PATH && req.method === 'GET') return goToPeer(req, cfg);
@@ -317,7 +441,8 @@ export async function siteGate(req: NextRequest, cfg: GateConfig): Promise<NextR
   // on a page view, every login of this app is renewed and the admin session slides forward.
   const session = await adminSession(req);
   const page = (req.method === 'GET' || req.method === 'HEAD') && !pathname.startsWith('/api/');
-  if (session && page && !req.cookies.get(FRESH_COOKIE)) {
+  // A session from OS is not renewed: when it lapses, OS is asked again.
+  if (session && !session.os && page && !req.cookies.get(FRESH_COOKIE)) {
     return withCookies(cfg, redirect(req, cfg, pathname + search), await adminCookies(cfg, session));
   }
 
@@ -325,6 +450,11 @@ export async function siteGate(req: NextRequest, cfg: GateConfig): Promise<NextR
   if (!need) return null;
   if (session) return null;
   for (const m of need === 'any' ? cfg.modules : [need]) if (await signedIn(req, m)) return null;
+
+  if (opts.os !== false) {
+    const viaOs = await osSignIn(req, cfg, need, opts.next ?? (() => NextResponse.next()));
+    if (viaOs) return viaOs;
+  }
 
   if (pathname.startsWith('/api/')) {
     return NextResponse.json({ error: 'Sign in required' }, { status: 401, headers: { 'Cache-Control': 'no-store' } });

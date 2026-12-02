@@ -49,6 +49,8 @@ const gate: GateConfig = {
   // Each peer is its base URL on hemparshwa.com (origin + basePath). OS is not one: CRM links to it with plain links.
   // The old subdomains and their sslip.io twins stay accepted while bookmarks and open tabs still use them.
   basePath: BASE_PATH,
+  // One sign-in: someone signed in to Hemparshwa OS gets in with their OS session (site-gate.ts, osSignIn).
+  osApp: 'crm',
   peers: [
     ...Object.values(PEER_URLS),
     ...['vendor', 'rc', 'walktrack'].flatMap((app) => [`https://${app}.hemparshwa.com`, `https://${app}.13-234-229-86.sslip.io`]),
@@ -98,7 +100,10 @@ export default async function proxy(req: NextRequest) {
   const pass = () => NextResponse.next({ request: { headers } });
   const locked = await salesLock(req);
   if (locked) return locked;
-  const gated = await siteGate(req, gate);
+  // Someone on a calling-desk login is not signed in from their OS session: the desk keeps working exactly as before
+  // (the APIs it loads stay limited to that person).
+  const onDesk = !!(await verifySalesSession(req.cookies.get(SALES_SESSION_COOKIE)?.value));
+  const gated = await siteGate(req, gate, { next: pass, os: !onDesk });
   if (!gated) {
     // The Overview shows a module's figures only to someone signed in to that module.
     if (under(req.nextUrl.pathname, '/flow')) headers.set(OVERVIEW_ACCESS_HEADER, (await gateAccess(req, gate)).join(','));
