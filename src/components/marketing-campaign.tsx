@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import type { CampaignReport } from '@/lib/marketing/campaign-report-store';
 import { button, card, Field, input, money, primary } from './marketing-shared';
+import { BASE_PATH } from '@/lib/base-path';
 
 const pct = (n: number | null) => n === null ? '—' : `${n.toFixed(1)}%`;
 const rupees = (n: number | null) => n === null ? '—' : money(n);
@@ -31,7 +32,7 @@ export function MarketingCampaign({ campaign }: { campaign: string }) {
   useEffect(() => {
     if (!campaign) return;
     let live = true;
-    fetch(`/api/marketing/campaign-report?name=${encodeURIComponent(campaign)}`)
+    fetch(`${BASE_PATH}/api/marketing/campaign-report?name=${encodeURIComponent(campaign)}`)
       .then(async (r) => { const body = await r.json().catch(() => ({})); if (!r.ok) throw new Error(body.error ?? 'Could not load this campaign.'); return body as CampaignReport; })
       .then((value) => { if (live) show(value); }, (e: Error) => { if (live) setError(e.message); });
     return () => { live = false; };
@@ -41,7 +42,7 @@ export function MarketingCampaign({ campaign }: { campaign: string }) {
     event.preventDefault();
     setSaving(true); setNote('');
     try {
-      const r = await fetch('/api/marketing/campaign-report', {
+      const r = await fetch(`${BASE_PATH}/api/marketing/campaign-report`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: campaign, settings: { ...form, venueStoreId: form.venueStoreId || null } }),
       });

@@ -97,7 +97,7 @@ export default async function ReferralsPage({ searchParams }: { searchParams: Pr
               </table>
             </div>
           <div className="flex flex-wrap items-center gap-3 border-t border-grid bg-inset/40 px-5 py-4">
-            <button type="submit" className={primaryButton}><Icon name="check" />Validate ticked bills</button>
+            <button data-approve type="submit" className={primaryButton}><Icon name="check" />Validate ticked bills</button>
           </div>
           </Panel>
         </form>

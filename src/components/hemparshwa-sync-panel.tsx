@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { formatCurrency, formatDateTime, formatNumber } from '@/lib/format';
 import type { HemparshwaCopy } from '@/lib/integration/hemparshwa-status';
 import type { HemparshwaRun } from '@/lib/integration/hemparshwa-schedule';
+import { BASE_PATH } from '@/lib/base-path';
 
 type Outcome = { ok: true; run: HemparshwaRun } | { ok: false; error: string };
 
@@ -51,7 +52,7 @@ export function HemparshwaSyncPanel({ copy, everyHours }: { copy: HemparshwaCopy
     setBusy(true);
     setOutcome(null);
     try {
-      const res = await fetch('/api/import/hemparshwa-sync', { method: 'POST' });
+      const res = await fetch(`${BASE_PATH}/api/import/hemparshwa-sync`, { method: 'POST' });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? 'Sync failed.');
       setOutcome({ ok: true, run: json });

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { requireUser } from '@/lib/auth';
 import { card, primaryButton, PageHeader } from '@/components/ui';
 import { formatNumber } from '@/lib/format';
+import { withBase } from '@/lib/base-path';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,7 +31,7 @@ export default async function ImportDetailsPage({ searchParams }: { searchParams
         </section>
       )}
 
-      <form action="/hr/employees/import/upload" method="post" encType="multipart/form-data" className={`${card} space-y-4 p-5`}>
+      <form action={withBase("/hr/employees/import/upload")} method="post" encType="multipart/form-data" className={`${card} space-y-4 p-5`}>
         <label className="block text-sm font-medium text-ink">Excel file (.xlsx)
           <input type="file" name="file" accept=".xlsx,.xls" required className="mt-2 block w-full text-sm text-ink-2 file:mr-3 file:rounded-xl file:border file:border-line file:bg-surface file:px-3 file:py-2 file:text-sm file:text-ink" />
         </label>

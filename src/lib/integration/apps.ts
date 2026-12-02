@@ -30,7 +30,9 @@ export type StockAlerts = {
 async function getJson<T>(base: string | undefined, token: string | undefined, path: string, scope: string, timeoutMs = TIMEOUT_MS): Promise<T | null> {
   if (!base || !token) return null;
   try {
-    const response = await fetch(new URL(path, base), {
+    // Joined, not new URL(path, base): a peer's base now carries its basePath (…/deepambyananta/driverrc), which an
+    // absolute `path` would drop.
+    const response = await fetch(`${base.replace(/\/+$/, '')}${path}`, {
       headers: { authorization: `Bearer ${token}` },
       cache: 'no-store',
       signal: AbortSignal.timeout(timeoutMs),

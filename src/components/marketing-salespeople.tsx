@@ -6,6 +6,7 @@ import { dayMonthYearTimeLabel, money } from './marketing-shared';
 import { control, FilterField, textButton } from './ui';
 import { StoreMultiSelect } from '@/components/store-multi-select';
 import { storeCodes, storeMatches } from '@/lib/store-filter';
+import { BASE_PATH } from '@/lib/base-path';
 
 const KNOWN_SALESPEOPLE = SALESPEOPLE.map(({ name }) => name);
 
@@ -23,11 +24,11 @@ export function MarketingSalespeople({ data }: { data: Dataset }) {
   const [open, setOpen] = useState('');
 
   useEffect(() => {
-    fetch('/api/marketing/calls', { cache: 'no-store' })
+    fetch(`${BASE_PATH}/api/marketing/calls`, { cache: 'no-store' })
       .then(response => response.ok ? response.json() : Promise.reject())
       .then(result => { setStored(result.calls); setLoadError(false); })
       .catch(() => setLoadError(true));
-    fetch('/api/marketing/existing-customers/claims', { cache: 'no-store' })
+    fetch(`${BASE_PATH}/api/marketing/existing-customers/claims`, { cache: 'no-store' })
       .then(response => response.ok ? response.json() : Promise.reject())
       .then(result => setExisting(result.claims))
       .catch(() => setLoadError(true));

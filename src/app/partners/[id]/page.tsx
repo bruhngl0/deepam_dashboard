@@ -84,7 +84,7 @@ export default async function PartnerPage({ params, searchParams }: { params: Pr
         <Panel title={p.status === 'applied' ? 'Decide this application' : 'Rejected application'} icon="inbox" tone="wait">
           {p.status === 'rejected' && <p className="mb-3 text-sm text-ink-2">Rejected {p.decidedAt ? formatDate(p.decidedAt) : ''}{p.statusNote ? `: “${p.statusNote}”` : ''}. It can still be approved.</p>}
           <div className="grid gap-4 md:grid-cols-2">
-            <form action={statusAction} className="space-y-3 rounded-xl border border-emerald-600/25 bg-emerald-600/5 p-4">
+            <form data-approve action={statusAction} className="space-y-3 rounded-xl border border-emerald-600/25 bg-emerald-600/5 p-4">
               {hidden}<input type="hidden" name="to" value="approved" />
               <p className="flex gap-2 text-sm text-ink"><Icon name="check" className="mt-0.5 size-4 text-emerald-600" /><span><strong className="font-semibold">Approve</strong>: issues the Deepam Partner ID, the referral link and the partner dashboard, at Level 1. Collect the legal documents next.</span></p>
               <label className="block text-xs text-ink-muted">Note (optional)<input name="reason" maxLength={500} className={`${field} mt-1`} /></label>
@@ -92,7 +92,7 @@ export default async function PartnerPage({ params, searchParams }: { params: Pr
               <button type="submit" className={primaryButton}>Approve partner</button>
             </form>
             {p.status === 'applied' && (
-              <form action={statusAction} className="space-y-3 rounded-xl border border-line p-4">
+              <form data-approve action={statusAction} className="space-y-3 rounded-xl border border-line p-4">
                 {hidden}<input type="hidden" name="to" value="rejected" />
                 <p className="text-sm text-ink"><strong className="font-semibold">Reject</strong>: no Partner ID is issued. The applicant is not told automatically.</p>
                 <label className="block text-xs text-ink-muted">Reason<input name="reason" required maxLength={500} className={`${field} mt-1`} /></label>
@@ -150,7 +150,7 @@ export default async function PartnerPage({ params, searchParams }: { params: Pr
 
           <Panel title="Status" icon="user" description={PARTNER_STATUS_MEANING[p.status]}>
             {STATUS_MOVES[p.status].length === 0 ? <p className="text-sm text-ink-2">The partnership is closed.</p> : (
-              <form action={statusAction} className="grid gap-2 sm:grid-cols-[auto_minmax(0,1fr)_12rem_auto] sm:items-end">
+              <form data-approve action={statusAction} className="grid gap-2 sm:grid-cols-[auto_minmax(0,1fr)_12rem_auto] sm:items-end">
                 {hidden}
                 <label className="text-xs text-ink-muted">Make<select name="to" className={`${control} mt-1 block`}>{STATUS_MOVES[p.status].map((st) => <option key={st} value={st}>{st === 'approved' ? 'Active again' : PARTNER_STATUS_LABEL[st]}</option>)}</select></label>
                 <label className="text-xs text-ink-muted">Reason<input name="reason" required maxLength={500} className={`${field} mt-1`} /></label>

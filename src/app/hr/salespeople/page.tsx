@@ -11,6 +11,7 @@ import { billBounds, billCoverage, salesPeriod, salespersonStats, uncreditedBill
 import { formatCurrency, formatCurrencyCompact, formatDate, formatDateTime, formatNumber, formatPercent } from '@/lib/format';
 import { button, card, eyebrow, Kpi, KpiGrid, PageHeader } from '@/components/ui';
 import { employeesBySalesperson, salespersonSlug } from '@/lib/hr/employees';
+import { BASE_PATH } from '@/lib/base-path';
 
 export const dynamic = 'force-dynamic';
 
@@ -88,7 +89,7 @@ export default async function SalespeoplePage({ searchParams }: { searchParams: 
         title="Salespeople"
         description="What each salesperson billed, returned and served: the base for incentives. Open a name for their month-by-month figures and every bill."
         meta={<>{shownFrom && shownTo ? `Bills ${formatDate(shownFrom)} – ${formatDate(shownTo)}` : 'No bills loaded'}{period.store ? (period.store.includes(',') ? ' · picked stores' : ' · one store') : ' · every store'}{asOf ? ` · data as of ${formatDateTime(asOf)}` : ''}</>}
-        actions={<><Link href="/hr/incentives" className={button}>Incentives</Link><a href={`/hr/salespeople/export${query(sp, { sort: null, dir: null })}`} className={button}>Export CSV</a></>}
+        actions={<><Link href="/hr/incentives" className={button}>Incentives</Link><a data-export href={`${BASE_PATH}/hr/salespeople/export${query(sp, { sort: null, dir: null })}`} className={button}>Export CSV</a></>}
       />
 
       <KpiGrid>

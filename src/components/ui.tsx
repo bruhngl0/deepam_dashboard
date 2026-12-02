@@ -5,6 +5,7 @@
  * module reads like a page in any other. Use these instead of writing the classes out again.
  */
 
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { FilterSlot } from './filter-box';
 
@@ -35,8 +36,9 @@ export function PageHeader({ eyebrow: kicker, title, description, meta, actions 
         {description && <p className="mt-1 max-w-3xl text-sm text-ink-2">{description}</p>}
         {meta && <p className="tnum mt-1 text-xs text-ink-muted">{meta}</p>}
       </div>
-      <div className="flex min-w-0 flex-wrap items-end justify-end gap-2">
-        {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+      {/* Buttons line up with the filter box, not with the note under it: same 1px border + py-2 as the box. */}
+      <div className="flex min-w-0 flex-wrap items-start justify-end gap-2">
+        {actions && <div className="flex shrink-0 flex-wrap items-center gap-2 border border-transparent py-2">{actions}</div>}
         <FilterSlot />
       </div>
     </header>
@@ -63,7 +65,7 @@ export function Kpi({ label, value, caption, onClick, href }: {
     {caption && <p className="mt-2 text-sm text-ink-2">{caption}</p>}
   </>;
   const cls = `${card} flex flex-col px-5 py-4 text-left`;
-  if (href) return <a href={href} className={`${cls} card-interactive transition-colors hover:border-accent`}>{body}</a>;
+  if (href) return <Link href={href} className={`${cls} card-interactive transition-colors hover:border-accent`}>{body}</Link>;
   if (onClick) return <button type="button" onClick={onClick} className={`${cls} card-interactive transition-colors hover:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40`}>{body}</button>;
   return <div className={cls}>{body}</div>;
 }

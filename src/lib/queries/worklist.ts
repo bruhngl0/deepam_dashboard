@@ -116,6 +116,8 @@ export interface SecondVisitRow extends ContactState {
   visitDate: string;
   daysSince: number;
   storeName: string | null;
+  /** The visit's store code (stores.code). */
+  storeCode: string | null;
   salesmanCode: string | null;
 }
 
@@ -439,6 +441,7 @@ export async function getSecondVisitList(
       visitDate: String(r.visit_date),
       daysSince: num(r.days_since),
       storeName: str(r.store_name),
+      storeCode: str(r.store_code),
       salesmanCode: str(r.salesman_code),
       contactCount: num(r.contact_count),
       lastContactedAt: r.last_contacted_at
@@ -495,6 +498,19 @@ export async function recordContact(input: {
        ${input.note ?? null}, ${input.userId}, ${input.score ?? null})
     RETURNING id`);
   return { id: num(row?.id) };
+}
+
+/**
+ * The store a customer belongs to for access checks (lib/access.ts): the store of their latest bill, else their
+ * preferred store; null when neither is known.
+ */
+export async function customerStoreCode(customerId: number): Promise<string | null> {
+  const [row] = await query(sql`
+    SELECT COALESCE(
+      (SELECT st.code FROM sales s JOIN stores st ON st.id = s.store_id WHERE s.customer_id = ${customerId} ORDER BY s.billed_at DESC LIMIT 1),
+      (SELECT st.code FROM customers c JOIN stores st ON st.id = c.preferred_store_id WHERE c.id = ${customerId})
+    ) AS code`);
+  return row?.code ? String(row.code) : null;
 }
 
 export interface OutreachSummary {

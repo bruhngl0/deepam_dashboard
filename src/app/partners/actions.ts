@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { requireUser } from '@/lib/auth';
+import { can, currentAccess, PATHS, type Action } from '@/lib/access';
 import { partnerLabel, reportToOs } from '@/lib/os-alerts';
 import { MONTH, PARTNER_STATUS_LABEL, PARTNER_STATUSES, type PartnerStatus } from '@/lib/partners/constants';
 import {
@@ -53,6 +54,15 @@ async function act(form: FormData, fallback: string, run: () => Promise<string |
   redirect(notice ? withParam(to, 'notice', notice) : to);
 }
 
+/**
+ * Someone limited by their OS access (lib/access.ts) needs `approve` for the decisions (status changes, validating or
+ * rejecting commissions, payouts) and `edit` for the rest; refused, they go back with the reason.
+ */
+async function guard(form: FormData, fallback: string, action: Action) {
+  if (can(await currentAccess(), PATHS.partners, action)) return;
+  redirect(withParam(back(form, fallback), 'error', action === 'approve' ? 'You can view partners but not approve, reject or pay.' : 'You can view partners but not change them.'));
+}
+
 const partnerId = (form: FormData) => {
   const id = Number(form.get('id'));
   if (!Number.isInteger(id) || id <= 0) throw new PartnerError('Unknown partner');
@@ -61,6 +71,7 @@ const partnerId = (form: FormData) => {
 
 /** Any status change (approve, reject, hold, suspend, reactivate, terminate): `to`, a reason and the name of who made it. */
 export async function statusAction(form: FormData) {
+  await guard(form, '/partners/list', 'approve');
   await act(form, '/partners/list', async () => {
     const to = PARTNER_STATUSES.find((x) => x === str(form, 'to', 20)) as PartnerStatus | undefined;
     if (!to) throw new PartnerError('Choose the new status');
@@ -69,12 +80,14 @@ export async function statusAction(form: FormData) {
   }, 'Partner status');
 }
 export async function levelAction(form: FormData) {
+  await guard(form, '/partners/list', 'edit');
   await act(form, '/partners/list', async () => {
     await setPartnerLevel(partnerId(form), form.get('level'), orNull(str(form, 'reason')), orNull(str(form, 'by', 80)));
     return 'Partnership level changed';
   }, 'Partner level');
 }
 export async function detailsAction(form: FormData) {
+  await guard(form, '/partners/list', 'edit');
   await act(form, '/partners/list', async () => {
     const fullName = str(form, 'fullName', 120), email = str(form, 'email', 160).toLowerCase(), city = str(form, 'city', 80), category = str(form, 'category', 60);
     if (!fullName || !email || !city) throw new PartnerError('Name, email and city are required');
@@ -85,13 +98,16 @@ export async function detailsAction(form: FormData) {
   });
 }
 export async function documentsAction(form: FormData) {
+  await guard(form, '/partners/list', 'edit');
   await act(form, '/partners/list', async () => { await savePartnerDocuments(partnerId(form), form.getAll('documents').map(String)); return 'Documents saved'; });
 }
 export async function rotateLinkAction(form: FormData) {
+  await guard(form, '/partners/list', 'edit');
   await act(form, '/partners/list', async () => { await rotateDashboardLink(partnerId(form)); return 'New dashboard link made; the old one no longer opens'; });
 }
 
 export async function validateAction(form: FormData) {
+  await guard(form, '/partners/referrals', 'approve');
   await act(form, '/partners/referrals', async () => {
     const ids = form.getAll('commission').map(Number).filter((n) => Number.isInteger(n) && n > 0);
     if (!ids.length) throw new PartnerError('Tick at least one bill to validate');
@@ -101,6 +117,7 @@ export async function validateAction(form: FormData) {
   });
 }
 export async function verifyReferralAction(form: FormData) {
+  await guard(form, '/partners/referrals', 'edit');
   await act(form, '/partners/referrals', async () => {
     const id = Number(form.get('referral'));
     if (str(form, 'decision', 10) === 'decline') {
@@ -112,13 +129,16 @@ export async function verifyReferralAction(form: FormData) {
   });
 }
 export async function rejectCommissionAction(form: FormData) {
+  await guard(form, '/partners/referrals', 'approve');
   await act(form, '/partners/referrals', async () => { await rejectCommission(Number(form.get('commission')), str(form, 'note')); return 'Commission rejected'; }, 'Partner commission');
 }
 export async function reopenCommissionAction(form: FormData) {
+  await guard(form, '/partners/referrals', 'edit');
   await act(form, '/partners/referrals', async () => { await reopenCommission(Number(form.get('commission'))); return 'Moved back to validate'; });
 }
 
 export async function markPaidAction(form: FormData) {
+  await guard(form, '/partners/payouts', 'approve');
   await act(form, '/partners/payouts', async () => {
     const month = str(form, 'month', 7);
     if (!MONTH.test(month)) throw new PartnerError('Unknown month');
@@ -135,6 +155,7 @@ const amount = (form: FormData, key: string, label: string) => {
 };
 
 export async function rulesAction(form: FormData) {
+  await guard(form, '/partners/rules', 'edit');
   await act(form, '/partners/rules', async () => {
     const levels: RuleLevel[] = [1, 2, 3, 4, 5].map((level) => ({
       level,
@@ -161,9 +182,11 @@ export async function rulesAction(form: FormData) {
   }, 'Partner rules');
 }
 export async function cancelRulesAction(form: FormData) {
+  await guard(form, '/partners/rules', 'edit');
   await act(form, '/partners/rules', async () => { await cancelScheduledVersion(Number(form.get('version'))); return 'Scheduled rules cancelled'; }, 'Partner rules');
 }
 export async function categoryAction(form: FormData) {
+  await guard(form, '/partners/rules', 'edit');
   await act(form, '/partners/rules', async () => {
     const op = str(form, 'op', 10), name = str(form, 'name', 60);
     if (op === 'add') { await addCategory(name); return 'Category added'; }

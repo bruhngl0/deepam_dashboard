@@ -27,6 +27,7 @@ import {
 } from '@/lib/format';
 import { toCsv } from '@/lib/csv';
 import { requireApiUser } from '@/lib/auth';
+import { can, forbidden, PATHS, requestAccess, scopedStoreParam } from '@/lib/access';
 
 export const runtime = 'nodejs';
 
@@ -66,10 +67,15 @@ export async function GET(request: Request) {
   if (auth instanceof Response) return auth;
 
   const params = new URL(request.url).searchParams;
+  // Someone limited by their OS access downloads only at the stores their export access covers (the proxy narrows
+  // `store` already; this keeps the route safe on its own).
+  const grant = requestAccess(request);
+  if (!can(grant, PATHS.crm, 'export')) return forbidden('You can view customers but not download them.');
+  const store = scopedStoreParam(grant, '/api/customers/export', params.getAll('store').join(',') || null);
 
   const filters: Omit<CustomerFilters, 'page' | 'pageSize'> = {
     q: params.get('q') ?? undefined,
-    store: params.get('store') ?? undefined,
+    store: store ?? undefined,
     channel: params.get('channel') ?? undefined,
     lifecycle: params.get('lifecycle') ?? undefined,
     hasSales: (params.get('hasSales') as 'yes' | 'no' | null) ?? undefined,

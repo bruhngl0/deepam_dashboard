@@ -20,6 +20,7 @@ import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { useCallback, useTransition } from 'react';
 import { CHANNEL_LABEL, VALUE_TIER_LABEL, VALUE_TIER_ORDER, formatNumber } from '@/lib/format';
 import { button, control, textButton } from '@/components/ui';
+import { BASE_PATH } from '@/lib/base-path';
 
 export function useSetParam() {
   const router = useRouter();
@@ -49,8 +50,11 @@ const selectClass = control;
 
 export function FilterBar({
   channels,
+  canExport = true,
 }: {
   channels: string[];
+  /** False hides Export CSV (no export in the person's OS access). */
+  canExport?: boolean;
 }) {
   const { setParam, params, pending } = useSetParam();
 
@@ -161,8 +165,8 @@ export function FilterBar({
       {/* Every filter above, minus page/pageSize — export has no pages. A
           plain navigation link, not a fetch: the browser's own download
           handling is simpler and more reliable than reimplementing it. */}
-      <a
-        href={`/api/customers/export?${(() => {
+      {canExport && <a
+        href={`${BASE_PATH}/api/customers/export?${(() => {
           const p = new URLSearchParams(params.toString());
           p.delete('page');
           p.delete('pageSize');
@@ -171,7 +175,7 @@ export function FilterBar({
         className={button}
       >
         Export CSV
-      </a>
+      </a>}
 
       {active > 0 && (
         <button

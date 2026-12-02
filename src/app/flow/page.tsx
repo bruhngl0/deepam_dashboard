@@ -11,6 +11,7 @@ import { FilterBox, filterLabel, PlacedFilters } from '@/components/filter-box';
 import { monthToDate, pickRange, rangeLabel } from '@/lib/module-filters';
 import { loadModuleKpis, type Period } from '@/lib/overview/kpis';
 import { OVERVIEW_ACCESS_HEADER, OVERVIEW_MODULES, type OverviewKpi, type OverviewModule } from '@/lib/overview/modules';
+import { withBase } from '@/lib/base-path';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,7 +21,7 @@ const external = (href: string) => href.startsWith('http') || href.startsWith('/
 function ModuleLink({ module: m }: { module: OverviewModule }) {
   const className = 'rounded transition-colors hover:text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
   return external(m.href)
-    ? <a href={m.href} className={className}>{m.label}</a>
+    ? <a href={m.href.startsWith('/') ? withBase(m.href) : m.href} className={className}>{m.label}</a>
     : <Link href={m.href} className={className}>{m.label}</Link>;
 }
 
@@ -70,7 +71,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
   const filters = (
     <PlacedFilters>
       <FilterBox>
-        <form action="/flow" className="flex flex-wrap items-center justify-end gap-2">
+        <form action={withBase("/flow")} className="flex flex-wrap items-center justify-end gap-2">
           {current && <input type="hidden" name="m" value={current.key} />}
           <label className={`flex items-center gap-1.5 ${filterLabel}`}>From<input type="date" name="from" defaultValue={from} className={control} /></label>
           <label className={`flex items-center gap-1.5 ${filterLabel}`}>To<input type="date" name="to" defaultValue={to} className={control} /></label>

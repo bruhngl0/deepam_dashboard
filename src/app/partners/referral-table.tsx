@@ -41,7 +41,7 @@ export function ReferralTable({ referrals, back, showPartner = true, empty }: { 
                           {c.reference && <span className="text-xs text-ink-muted">Ref {c.reference}</span>}
                           {c.note && <span className="text-xs text-ink-muted">“{c.note}”</span>}
                           {(c.status === 'pending' || c.status === 'validated') && (
-                            <details className="text-xs">
+                            <details data-approve className="text-xs">
                               <summary className="cursor-pointer text-ink-muted hover:text-red-600">Reject</summary>
                               <form action={rejectCommissionAction} className="mt-1 flex gap-1">
                                 <input type="hidden" name="commission" value={c.id} /><input type="hidden" name="back" value={back} />

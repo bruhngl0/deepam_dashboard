@@ -8,6 +8,8 @@
  */
 
 import { requireUser } from '@/lib/auth';
+import { AccessScope } from '@/components/access-scope';
+import { PATHS } from '@/lib/access';
 import { getFilterOptions } from '@/lib/queries/customers';
 import { todayIst } from '@/lib/queries/daily';
 import { PARTNER_STATUS_LABEL, PARTNER_STATUSES, REFERRAL_STATUS_LABEL, REFERRAL_STATUSES } from '@/lib/partners/constants';
@@ -27,7 +29,7 @@ export default async function PartnersLayout({ children }: { children: React.Rea
       note: 'Store: partners with a referral who chose that store or billed there.' },
     { path: '/partners/referrals', store: true, period: 'range', periodLabel: 'Registered', fields: [
       { kind: 'select', param: 'status', label: 'Status', all: 'All', options: REFERRAL_STATUSES.map((s) => ({ value: s, label: REFERRAL_STATUS_LABEL[s] })) },
-      { kind: 'search', param: 'q', placeholder: 'Customer, phone, CUS- or DPR- ID, partner' }],
+      { kind: 'search', param: 'q', placeholder: 'Customer, phone, CUS- or APR- ID, partner' }],
       note: 'Bills to validate are narrowed by bill date and store; referrals by registration date and preferred store (or a bill there).' },
     { path: '/partners/payouts', period: 'month', note: 'A payout covers every store: each partner is paid once per month.' },
   ];
@@ -35,7 +37,7 @@ export default async function PartnersLayout({ children }: { children: React.Rea
   return (
     <>
       <ModuleFilters pages={pages} stores={options.stores} thisMonth={todayIst().slice(0, 7)} />
-      {children}
+      <AccessScope path={PATHS.partners}>{children}</AccessScope>
     </>
   );
 }

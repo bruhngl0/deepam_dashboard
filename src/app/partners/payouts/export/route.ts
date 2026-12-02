@@ -1,4 +1,5 @@
 import { requireApiUser } from '@/lib/auth';
+import { can, forbidden, PATHS, requestAccess } from '@/lib/access';
 import { toCsv } from '@/lib/csv';
 import { MONTH } from '@/lib/partners/constants';
 import { payoutLines } from '@/lib/partners/queries';
@@ -12,6 +13,7 @@ const istDay = (v: unknown) => (v ? new Intl.DateTimeFormat('en-CA', { timeZone:
 export async function GET(request: Request) {
   const user = await requireApiUser();
   if (user instanceof Response) return user;
+  if (!can(requestAccess(request), PATHS.partners, 'export')) return forbidden('You can view partners but not download from them.');
   const month = new URL(request.url).searchParams.get('month') ?? '';
   if (!MONTH.test(month)) return new Response('month=YYYY-MM is required', { status: 400 });
   const rows = await payoutLines(month);

@@ -4,6 +4,7 @@ import { OUTCOMES, type Outcome } from '@/lib/marketing/local';
 import { DRIVER_VIEWS, type DriverDesk as Desk, type DriverRow, type DriverView } from '@/lib/marketing/driver-views';
 import { button, card, input, primary } from './marketing-shared';
 import { textButton } from './ui';
+import { withBase } from '@/lib/base-path';
 
 /**
  * The drivers desk. "marketing": Marketing → Drivers, which can also add drivers; calls are logged as the Marketing
@@ -11,7 +12,7 @@ import { textButton } from './ui';
  * is shared and open: nobody claims a driver, and it refreshes every minute so everyone sees the latest calls.
  */
 export function DriverDesk({ mode }: { mode: 'marketing' | 'sales' }) {
-  const api = mode === 'sales' ? '/sales/api/drivers' : '/api/marketing/drivers';
+  const api = withBase(mode === 'sales' ? '/sales/api/drivers' : '/api/marketing/drivers');
   const [desk, setDesk] = useState<Desk | null>(null);
   const [error, setError] = useState('');
   const [view, setView] = useState<DriverView>('All');

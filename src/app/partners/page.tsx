@@ -16,6 +16,7 @@ import { formatCurrency, formatCurrencyCompact, formatNumber, formatPercent } fr
 import { button, primaryButton } from '@/components/ui';
 import { WhatsAppShare } from '@/components/whatsapp-share';
 import { Bar, Empty, Icon, Panel, PanelLink, PartnerHeader, Stat, td, th, tr, Who } from './ui';
+import { withBase } from '@/lib/base-path';
 
 export const dynamic = 'force-dynamic';
 
@@ -62,7 +63,7 @@ export default async function PartnersOverviewPage({ searchParams }: { searchPar
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <a href="/deepampartner" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 py-2 text-sm font-medium transition-colors hover:bg-white/20">Open form<Icon name="arrow" className="size-3.5" /></a>
+          <a href={withBase("/deepampartner")} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 py-2 text-sm font-medium transition-colors hover:bg-white/20">Open form<Icon name="arrow" className="size-3.5" /></a>
           <WhatsAppShare text={`Become a Deepam Partner: refer your clients to Deepam and earn on every purchase. Apply here: ${applyLink}`} label="Share form" />
         </div>
       </section>

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { CAMPAIGN_CODE_PATTERN } from '@/lib/campaign-code';
+import { BASE_PATH } from '@/lib/base-path';
 
 /** Shows a campaign's pre-given ID, or a small field to enter it when missing. */
 export function CampaignCodeCell({ campaignId, code }: { campaignId: number; code: string | null }) {
@@ -20,7 +21,7 @@ export function CampaignCodeCell({ campaignId, code }: { campaignId: number; cod
     }
     setBusy(true);
     setError(null);
-    const res = await fetch('/api/campaigns/code', {
+    const res = await fetch(`${BASE_PATH}/api/campaigns/code`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ campaignId, campaignCode: next }),

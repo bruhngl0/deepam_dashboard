@@ -10,6 +10,7 @@ import { performanceFor } from '@/lib/marketing/my-performance';
 import { control, FilterField, textButton } from './ui';
 import { StoreMultiSelect } from '@/components/store-multi-select';
 import { storeCodes } from '@/lib/store-filter';
+import { BASE_PATH, withBase } from '@/lib/base-path';
 
 type SalesTab = 'My queue' | 'Previous leads' | 'Follow-ups' | 'Drivers' | 'My performance';
 type ExistingCustomerRow = { id: number; name: string; phone: string; branch: string; city: string; customerCode: string | null; claimedAt: string; preferredStore: string; product: string; category: string; followupDue: string | null; followupNote: string };
@@ -38,7 +39,7 @@ function useStoredCalls() {
   const [stored, setStored] = useState<CallEntry[]>([]);
   useEffect(() => {
     let active = true;
-    void fetch('/api/marketing/calls', { cache: 'no-store' })
+    void fetch(`${BASE_PATH}/api/marketing/calls`, { cache: 'no-store' })
       .then(response => response.ok ? response.json() as Promise<{ calls: CallEntry[] }> : Promise.reject())
       .then(result => { if (active) setStored(result.calls); })
       .catch(() => {});
@@ -72,14 +73,14 @@ export function SalespersonMarketingWorkspace({ salespersonName, logoutAction }:
   const [perfTo, setPerfTo] = useState('');
   const storedCalls = useStoredCalls();
   async function refreshExistingCustomers() {
-    const response = await fetch('/sales/api/existing-customers', { cache: 'no-store' });
+    const response = await fetch(`${BASE_PATH}/sales/api/existing-customers`, { cache: 'no-store' });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     setExistingDesk(await response.json() as ExistingCustomerDesk);
     setExistingError('');
   }
   useEffect(() => {
     let active = true;
-    void fetch('/sales/api/existing-customers', { cache: 'no-store' })
+    void fetch(`${BASE_PATH}/sales/api/existing-customers`, { cache: 'no-store' })
       .then(async response => {
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const value = await response.json() as ExistingCustomerDesk;
@@ -110,7 +111,7 @@ export function SalespersonMarketingWorkspace({ salespersonName, logoutAction }:
     setClaiming(true);
     setClaimMessage('');
     try {
-      const response = await fetch('/sales/api/claims', { method: 'POST' });
+      const response = await fetch(`${BASE_PATH}/sales/api/claims`, { method: 'POST' });
       const result = await response.json() as { claimed?: number; error?: string };
       if (response.status === 409 && result.error) { setClaimMessage(result.error); return; }
       if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
@@ -132,7 +133,7 @@ export function SalespersonMarketingWorkspace({ salespersonName, logoutAction }:
   }
 
   return <main className="mx-auto w-full max-w-[92rem] space-y-6 px-4 py-8 sm:px-6 lg:px-8">
-    <header className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-[11px] font-bold uppercase tracking-[0.09em] text-ink-muted">Salesperson workspace</p><h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink">{salespersonName} calling desk</h1><p className="mt-1 max-w-3xl text-sm text-ink-2">Calling queue and follow-ups only.</p></div><div className="flex items-center gap-2"><span className="rounded-full bg-inset px-3 py-2 text-xs text-ink-2">Shared records</span><div className="flex items-center gap-2"><a href="/sales/chat" target="_blank" rel="noopener" className={button}>Team chat</a><form action={logoutAction}><button className={button}>Sign out</button></form></div></div></header>
+    <header className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-[11px] font-bold uppercase tracking-[0.09em] text-ink-muted">Salesperson workspace</p><h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink">{salespersonName} calling desk</h1><p className="mt-1 max-w-3xl text-sm text-ink-2">Calling queue and follow-ups only.</p></div><div className="flex items-center gap-2"><span className="rounded-full bg-inset px-3 py-2 text-xs text-ink-2">Shared records</span><div className="flex items-center gap-2"><a href={withBase("/sales/chat")} target="_blank" rel="noopener" className={button}>Team chat</a><form action={logoutAction}><button className={button}>Sign out</button></form></div></div></header>
     {message && <p role="status" className={`${card} text-sm text-ink`}>{message}</p>}
     <section aria-label="Lead assignment" className="space-y-3"><div className="flex items-center gap-3"><h2 className="text-[11px] font-bold uppercase tracking-[0.09em] text-ink-muted">Lead assignment</h2><div className="h-px flex-1 bg-line" /></div><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><div className={card}><p className="text-[11px] font-bold uppercase tracking-[0.09em] text-ink-muted">Total leads</p><p className="tnum mt-2 text-3xl font-semibold leading-none tracking-tight text-ink">{claimedLeads.length}</p></div><div className={card}><p className="text-[11px] font-bold uppercase tracking-[0.09em] text-ink-muted">Current lead</p><p className="mt-2 text-xl font-semibold tracking-tight text-ink">{currentLead?.name ?? '—'}</p><p className="mt-2 text-xs text-ink-muted">{currentLead?.phone ?? 'No active lead'}</p></div><div className={card}><p className="text-[11px] font-bold uppercase tracking-[0.09em] text-ink-muted">My follow-ups due</p><p className="tnum mt-2 text-3xl font-semibold leading-none tracking-tight text-ink">{myFollowupsDue}</p></div><div className={card}><p className="text-[11px] font-bold uppercase tracking-[0.09em] text-ink-muted">Calls today</p><p className="tnum mt-2 text-3xl font-semibold leading-none tracking-tight text-ink">{callsToday}</p></div></div><div className="flex flex-wrap items-center gap-3"><button className={primary} disabled={!existingDesk || claiming || queue.length > 0} onClick={claimTenLeads}>{claiming ? 'Claiming leads...' : 'Claim 10 leads'}</button>{queue.length > 0 ? <p role="status" className="text-sm text-ink-2">Call the {queue.length} lead{queue.length === 1 ? '' : 's'} in your queue to claim more.</p> : claimMessage && <p role="status" className="text-sm text-ink-2">{claimMessage}</p>}</div></section>
     <SectionTabs label="Salesperson sections" tabs={['My queue', 'Follow-ups', 'Drivers', 'My performance'] as const} current={tab} onChange={changeTab} count={value => value === 'My queue' ? queue.length : value === 'Follow-ups' ? pending.length : null} />
@@ -166,7 +167,7 @@ function ExistingCustomerSalesDesk({ salespersonName, logoutAction, initial, ref
     if (!dated) return;
     let active = true;
     const query = new URLSearchParams({ ...(perfFrom && { from: perfFrom }), ...(perfTo && { to: perfTo }) });
-    void fetch(`/sales/api/existing-customers?${query}`, { cache: 'no-store' })
+    void fetch(`${BASE_PATH}/sales/api/existing-customers?${query}`, { cache: 'no-store' })
       .then(response => response.ok ? response.json() as Promise<ExistingCustomerDesk> : Promise.reject())
       .then(value => { if (active) setCalledInRange(value.called); })
       .catch(() => { if (active) setCalledInRange(null); });
@@ -183,14 +184,14 @@ function ExistingCustomerSalesDesk({ salespersonName, logoutAction, initial, ref
   const updateLead = (lead: Lead) => save({ ...data, leads: data.leads.map(value => value.id === lead.id ? lead : value) });
   async function reload() {
     await refreshDesk();
-    const response = await fetch('/sales/api/existing-customers', { cache: 'no-store' });
+    const response = await fetch(`${BASE_PATH}/sales/api/existing-customers`, { cache: 'no-store' });
     if (!response.ok) throw new Error();
     setDesk(await response.json() as ExistingCustomerDesk);
   }
   async function claim() {
     setClaiming(true); setStatus('');
     try {
-      const response = await fetch('/sales/api/claims', { method: 'POST' });
+      const response = await fetch(`${BASE_PATH}/sales/api/claims`, { method: 'POST' });
       const result = await response.json() as { claimed?: number; error?: string };
       if (!response.ok) { setStatus(result.error || 'Unable to claim customers.'); return; }
       await reload();
@@ -199,7 +200,7 @@ function ExistingCustomerSalesDesk({ salespersonName, logoutAction, initial, ref
     finally { setClaiming(false); }
   }
   return <main className="mx-auto w-full max-w-[92rem] space-y-6 px-4 py-8 sm:px-6 lg:px-8">
-    <header className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-[11px] font-bold uppercase tracking-[0.09em] text-ink-muted">Salesperson workspace</p><h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink">{salespersonName} calling desk</h1><p className="mt-1 max-w-3xl text-sm text-ink-2">Exhibition calls for existing customers · {desk.rows[0]?.branch || 'assigned branch'}</p></div><div className="flex items-center gap-2"><a href="/sales/chat" target="_blank" rel="noopener" className={button}>Team chat</a><form action={logoutAction}><button className={button}>Sign out</button></form></div></header>
+    <header className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-[11px] font-bold uppercase tracking-[0.09em] text-ink-muted">Salesperson workspace</p><h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink">{salespersonName} calling desk</h1><p className="mt-1 max-w-3xl text-sm text-ink-2">Exhibition calls for existing customers · {desk.rows[0]?.branch || 'assigned branch'}</p></div><div className="flex items-center gap-2"><a href={withBase("/sales/chat")} target="_blank" rel="noopener" className={button}>Team chat</a><form action={logoutAction}><button className={button}>Sign out</button></form></div></header>
     <section aria-label="Existing customer assignment" className="space-y-3"><div className="flex items-center gap-3"><h2 className="text-[11px] font-bold uppercase tracking-[0.09em] text-ink-muted">Existing customer assignment</h2><div className="h-px flex-1 bg-line" /></div><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><div className={card}><p className="text-[11px] font-bold uppercase tracking-[0.09em] text-ink-muted">Assigned customers</p><p className="tnum mt-2 text-3xl font-semibold leading-none tracking-tight text-ink">{desk.assignedTotal}</p></div><div className={card}><p className="text-[11px] font-bold uppercase tracking-[0.09em] text-ink-muted">Current queue</p><p className="tnum mt-2 text-3xl font-semibold leading-none tracking-tight text-ink">{desk.open}</p></div><div className={card}><p className="text-[11px] font-bold uppercase tracking-[0.09em] text-ink-muted">Waiting to claim</p><p className="tnum mt-2 text-3xl font-semibold leading-none tracking-tight text-ink">{desk.remaining}</p></div><div className={card}><p className="text-[11px] font-bold uppercase tracking-[0.09em] text-ink-muted">Calls completed</p><p className="tnum mt-2 text-3xl font-semibold leading-none tracking-tight text-ink">{desk.called}</p></div></div><div className="flex flex-wrap items-center gap-3"><button className={primary} disabled={claiming || desk.open > 0 || desk.remaining === 0} onClick={claim}>{claiming ? 'Claiming customers...' : 'Claim 10 existing customers'}</button>{desk.open > 0 && <p className="text-sm text-ink-2">Call the {desk.open} customers in your queue before claiming more.</p>}{status && <p role="status" className="text-sm text-ink-2">{status}</p>}</div></section>
     <SectionTabs label="Salesperson sections" tabs={['My queue', 'Previous leads', 'Follow-ups', 'Drivers', 'My performance'] as const} current={tab} onChange={setTab} count={value => value === 'My queue' ? campaignQueue.length + desk.open : value === 'Previous leads' ? previousLeads.length : value === 'Follow-ups' ? desk.followups.length + previousFollowups.length : null} />
     {tab === 'My queue' && campaignQueue.length > 0 && <section className="overflow-hidden rounded-2xl border border-line bg-surface"><div className="p-4"><h2 className="text-lg font-semibold text-ink">Call these leads first <span className="text-ink-muted">{campaignQueue.length}</span></h2><p className="text-xs text-ink-muted">Campaign leads assigned to you that have not been called yet.</p></div><div className="space-y-2 border-t border-line p-3 sm:p-4">{campaignQueue.map(lead => <article key={lead.id} className="rounded-xl border border-line bg-surface px-3 py-2.5 shadow-sm"><LeadHeader lead={lead} /><div className="mt-2 flex items-center justify-between gap-4"><LeadActions lead={lead} update={updateLead} salespersonName={salespersonName} salespersonView /><LeadActions lead={lead} update={updateLead} variant="call-only" salespersonName={salespersonName} salespersonView /></div></article>)}</div></section>}
@@ -217,13 +218,13 @@ function ExistingCustomerCallCard({ customer, salespersonName, onSaved, followup
   const [error, setError] = useState('');
   async function completeFollowup() {
     setSaving(true); setError('');
-    try { const response = await fetch(`/sales/api/existing-customers/${customer.id}/followup`, { method: 'POST' }); if (!response.ok) throw new Error('Unable to complete follow-up.'); await onSaved(); }
+    try { const response = await fetch(`${BASE_PATH}/sales/api/existing-customers/${customer.id}/followup`, { method: 'POST' }); if (!response.ok) throw new Error('Unable to complete follow-up.'); await onSaved(); }
     catch (reason) { setError(reason instanceof Error ? reason.message : 'Unable to complete follow-up.'); }
     finally { setSaving(false); }
   }
   return <article className="rounded-xl border border-line bg-surface p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-semibold text-ink">{customer.name}</h3><a href={`tel:${customer.phone}`} className="mt-1 block text-sm text-accent">{customer.phone}</a><p className="mt-1 text-xs text-ink-muted">Existing customer · {customer.branch}{customer.city ? ` · ${customer.city}` : ''}</p>{customer.customerCode && <p className="mt-1 text-xs text-ink-muted">Customer ID {customer.customerCode}</p>}{followup && <p className="mt-2 text-xs font-medium text-ink-2">Due {customer.followupDue?.replace('T', ' ').slice(0, 16)} · {customer.followupNote || 'Follow up with customer'}</p>}</div><span className="rounded-full bg-accent-soft px-2.5 py-1 text-[11px] font-medium text-accent">Existing customer</span></div><div className="mt-3 flex flex-wrap gap-2"><a href={`tel:${customer.phone}`} className={button}>Call</a><a href={`https://wa.me/${customer.phone.replace(/\D/g, '')}`} target="_blank" rel="noreferrer" className={button}>WhatsApp</a><button className={button} onClick={() => { setOpen(true); setError(''); }}>Log call</button>{followup && <button className={button} disabled={saving} onClick={completeFollowup}>Complete</button>}</div>{error && !open && <p role="alert" className="mt-2 text-sm text-red-600">{error}</p>}{open && <ExistingCustomerCallDialog customer={customer} salespersonName={salespersonName} saving={saving} error={error} close={() => setOpen(false)} submit={async body => {
     setSaving(true); setError('');
-    try { const response = await fetch(`/sales/api/existing-customers/${customer.id}/call`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); const result = await response.json() as { error?: string }; if (!response.ok) throw new Error(result.error || 'Unable to save call.'); setOpen(false); await onSaved(); }
+    try { const response = await fetch(`${BASE_PATH}/sales/api/existing-customers/${customer.id}/call`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); const result = await response.json() as { error?: string }; if (!response.ok) throw new Error(result.error || 'Unable to save call.'); setOpen(false); await onSaved(); }
     catch (reason) { setError(reason instanceof Error ? reason.message : 'Unable to save call.'); }
     finally { setSaving(false); }
   }} />}</article>;

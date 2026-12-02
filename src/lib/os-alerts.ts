@@ -1,6 +1,7 @@
 import { after } from 'next/server';
 import { sql } from 'drizzle-orm';
 import { db } from '@/db';
+import { BASE_PATH } from '@/lib/base-path';
 import { appOrigin } from '@/lib/partners/links';
 import { rowsOf } from '@/lib/partners/store';
 
@@ -19,7 +20,7 @@ export async function reportToOs(a: OsAlert) {
   if (!base || !token) return;
   // Read the request's address now: headers() isn't available inside after().
   const origin = await appOrigin().catch(() => null);
-  const href = a.path && origin?.startsWith('https://') ? `${origin}${a.path}` : null;
+  const href = a.path && origin?.startsWith('https://') ? `${origin}${BASE_PATH}${a.path}` : null;
   const body = (a.lines ?? []).filter(Boolean).join('\n') || null;
   after(async () => {
     try {
@@ -37,7 +38,7 @@ export async function reportToOs(a: OsAlert) {
   });
 }
 
-/** "DPR-00012 Asha Rao" for a partner id, for alert text. */
+/** "APR-00012 Asha Rao" for a partner id, for alert text. */
 export async function partnerLabel(id: unknown): Promise<string | null> {
   const n = Number(id);
   if (!Number.isInteger(n) || n <= 0) return null;

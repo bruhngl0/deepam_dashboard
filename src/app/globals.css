@@ -224,3 +224,12 @@ body {
     transform: translateY(0);
   }
 }
+
+/* Read-only for someone limited by their Hemparshwa OS access (components/access-scope.tsx, lib/access.ts). */
+[data-hem-noedit] form:is([method="POST"], [method="post"]) :is(button:not([type="button"]), input[type="submit"]):not([data-approve], [data-approve] *),
+[data-hem-noedit] [data-edit],
+[data-hem-noapprove] [data-approve],
+[data-hem-noapprove] button[name="do"]:is([value="approve"], [value="reject"], [value="active"], [value="pay"]),
+[data-hem-noexport] [data-export] {
+  display: none !important;
+}

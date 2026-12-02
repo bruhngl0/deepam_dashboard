@@ -3,6 +3,7 @@ import Image from 'next/image';
 import { redirect } from 'next/navigation';
 import { DAYS, SLOTS, registerVisit } from './register';
 import { btn } from './styles';
+import { withBase } from '@/lib/base-path';
 
 export const metadata: Metadata = {
   title: 'Celebrations of Deepam · 16–18 October',
@@ -26,7 +27,7 @@ export default async function ExhibitionPage({ searchParams }: { searchParams: P
 
   return <main className="px-4 pb-14 pt-9 sm:px-[30px] md:pb-20 md:pt-14">
     <div className="mx-auto mb-9 max-w-[720px] text-center">
-      <h1 className="mb-6"><Image src="/deepam-logo.png" alt="Deepam by Ananta" width={310} height={119} unoptimized priority className="mx-auto h-auto w-[190px]" /></h1>
+      <h1 className="mb-6"><Image src={withBase("/deepam-logo.png")} alt="Deepam by Ananta" width={310} height={119} unoptimized priority className="mx-auto h-auto w-[190px]" /></h1>
       <p className="mb-[0.6em] text-xl font-bold uppercase leading-snug tracking-[0.06em] md:text-2xl">Celebrations of Deepam</p>
       <p className="mb-[1.2em] text-base uppercase leading-snug tracking-[0.06em] md:text-lg">Shubh Convention Centre, JP Nagar, Bengaluru<br /><span className="whitespace-nowrap">16 – 18 October</span></p>
       <p className="mb-[1em]">A three-day celebration of dressing for festivals, weddings &amp; everything in between. Exclusive pieces created specially for our exhibitions.</p>

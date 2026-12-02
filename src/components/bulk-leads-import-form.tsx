@@ -22,6 +22,7 @@ import { useState } from 'react';
 import { formatNumber } from '@/lib/format';
 import type { ChannelLeadsPreviewResponse } from '@/app/api/import/channel-leads/preview/route';
 import type { ChannelLeadsCommitResult, BulkLeadChannel } from '@/lib/import/channel-leads';
+import { BASE_PATH, withBase } from '@/lib/base-path';
 
 type ZoneStatus = 'idle' | 'previewing' | 'previewed' | 'error';
 
@@ -147,7 +148,7 @@ export function BulkLeadsImportForm() {
       const body = new FormData();
       body.append('file', file);
       body.append('channel', channel);
-      const res = await fetch('/api/import/channel-leads/preview', { method: 'POST', body });
+      const res = await fetch(`${BASE_PATH}/api/import/channel-leads/preview`, { method: 'POST', body });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? 'Preview failed.');
       setLeadZones((prev) => ({
@@ -181,7 +182,7 @@ export function BulkLeadsImportForm() {
         const body = new FormData();
         body.append('file', z.file);
         body.append('channel', zone.key);
-        const res = await fetch('/api/import/channel-leads/commit', { method: 'POST', body });
+        const res = await fetch(`${BASE_PATH}/api/import/channel-leads/commit`, { method: 'POST', body });
         const json = await res.json();
         if (!res.ok) throw new Error(json.error ?? 'Import failed.');
         setLeadResults((prev) => ({ ...prev, [zone.key]: { ok: true, result: json } }));
@@ -266,7 +267,7 @@ export function BulkLeadsImportForm() {
           <p className="text-sm font-medium text-ink">Done.</p>
           <p className="mt-2 text-sm text-ink-2">
             Refresh the dashboard, or go to{' '}
-            <a href="/crm/analysis" className="text-accent hover:underline">
+            <a href={withBase("/crm/analysis")} className="text-accent hover:underline">
               Analysis
             </a>{' '}
             to see the sales and lead numbers together.

@@ -6,6 +6,7 @@ import { button, card, dayMonthYearTimeLabel, input, money, primary } from './ma
 import { control, FilterField, textButton } from './ui';
 import { StoreMultiSelect } from '@/components/store-multi-select';
 import { storeCodes } from '@/lib/store-filter';
+import { BASE_PATH } from '@/lib/base-path';
 
 type Response = { listName: string; total: number; assigned: number; unassigned: number; kpis: ExistingCustomerKpis; stores: string[]; filtered: number; page: number; pageSize: number; rows: ExistingCustomerListRow[] };
 
@@ -18,7 +19,7 @@ const LIST_TEXT: Record<CallList, { eyebrow: string; title: string; blurb: strin
 
 async function load(page = 0, search = '', view: ExistingCustomerView = 'all', filters: ExistingCustomerFilters = {}, list: CallList = 'exhibition'): Promise<Response> {
   const query = new URLSearchParams({ page: String(page), view, search, from: filters.from ?? '', to: filters.to ?? '', store: filters.store ?? '', list });
-  const response = await fetch(`/api/marketing/existing-customers?${query}`, { cache: 'no-store' });
+  const response = await fetch(`${BASE_PATH}/api/marketing/existing-customers?${query}`, { cache: 'no-store' });
   if (!response.ok) throw new Error(LIST_TEXT[list].loadError);
   return await response.json() as Response;
 }

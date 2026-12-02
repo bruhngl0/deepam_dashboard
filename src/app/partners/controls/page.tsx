@@ -92,7 +92,7 @@ export default async function ControlsPage({ searchParams }: { searchParams: Pro
           <Panel title="Retrospective attribution" description="A bill the matching did not attach (bought before the referral was entered, or just outside the window). Requested with a reason; approved on Flags by someone else. A bill already attributed cannot be moved (use a claim)." icon="link">
             <form action={retroAction} className="grid gap-2 sm:grid-cols-2"><Hidden values={{}} />
               <input name="voucher" required placeholder="Invoice" aria-label="Invoice" className={control} />
-              <input name="partner" required placeholder="Partner ID (DPR-00001)" aria-label="Partner ID" className={control} />
+              <input name="partner" required placeholder="Partner ID (APR-00001)" aria-label="Partner ID" className={control} />
               <input name="reason" required placeholder="Why it should count" aria-label="Reason" className={`${control} sm:col-span-2`} />
               <ByField className="w-full" /><button className={primaryButton}>Request</button>
             </form>
@@ -108,7 +108,7 @@ export default async function ControlsPage({ searchParams }: { searchParams: Pro
           <Panel title="Manual adjustments" description="A correction either way (negative recovers an amount), on the partner's next statement once someone other than who entered it approves. Settled statements are never edited." icon="sliders" count={pendingAdj.length}>
             <div className="space-y-2">
               {pendingAdj.map((a) => (
-                <form key={a.id} action={adjustmentAction} className="flex flex-wrap items-center gap-2 rounded-xl border border-line p-2 text-sm"><Hidden values={{ id: a.id, do: 'approve' }} />
+                <form key={a.id} data-approve action={adjustmentAction} className="flex flex-wrap items-center gap-2 rounded-xl border border-line p-2 text-sm"><Hidden values={{ id: a.id, do: 'approve' }} />
                   <span className="flex-1">{a.partnerName} · {formatCurrency(a.amount)} · {a.reason} <span className="text-xs text-ink-muted">({a.by})</span></span>
                   <ByField className="w-28" /><button className={primaryButton}>Approve</button>
                 </form>))}

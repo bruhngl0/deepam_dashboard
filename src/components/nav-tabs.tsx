@@ -23,6 +23,7 @@ import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { MARKETING_MODULES, marketingModuleHref, marketingModuleOf } from '@/lib/marketing/modules';
 import { OVERVIEW_MODULES } from '@/lib/overview/modules';
+import { withBase, goTo, PEER_URLS } from '@/lib/base-path';
 
 const CARRIED_PARAMS = ['from', 'to', 'store'];
 
@@ -58,7 +59,7 @@ const PARTNER_TABS = [
 // Overview lives in the separately deployed vendor application; linking to it
 // directly avoids the hop through `/vendor`, which only redirects there.
 const VENDOR_TABS = [
-  { href: '/__gate/go?to=https%3A%2F%2Fn7v6pm6bm2.ap-south-1.awsapprunner.com%2F', label: 'Overview' },
+  { href: goTo(PEER_URLS.vendor), label: 'Overview' },
   { href: '/vendor/vendors', label: 'Vendors' },
   { href: '/vendor/purchases', label: 'Purchases' },
   { href: '/vendor/performance', label: 'Performance' },
@@ -151,7 +152,7 @@ export function NavTabs() {
           active ? 'bg-inset text-ink' : 'text-ink-2 hover:bg-inset hover:text-ink'
         }`;
         return external ? (
-          <a key={tab.href} href={tab.href} className={className}>{tab.label}</a>
+          <a key={tab.href} href={tab.href.startsWith('/') ? withBase(tab.href) : tab.href} className={className}>{tab.label}</a>
         ) : (
           <Link key={tab.href} href={`${tab.href}${suffix}`} aria-current={active ? 'page' : undefined} className={className}>
             {tab.label}

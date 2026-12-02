@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { gateAccess, siteGate, type GateConfig, type GateModule } from '@/lib/site-gate';
+import { BASE_PATH, PEER_URLS } from '@/lib/base-path';
+import { gateAccess, osGrant, siteGate, type GateConfig, type GateModule } from '@/lib/site-gate';
+import { ACCESS_HEADER, cleanAccess, decide, scopedStoreParam, serializeAccess } from '@/lib/access';
 import { OVERVIEW_ACCESS_HEADER } from '@/lib/overview/modules';
 import { deskPerson, driversOnly, sessionStillValid } from '@/lib/desk-access';
 import { SALES_NAME_HEADER, SALES_ONLY_HEADER, SALES_SESSION_COOKIE, verifySalesSession } from '@/lib/sales-session';
@@ -45,7 +47,15 @@ const gate: GateConfig = {
   // personal: they belong to one employee each.
   adminCookies: () => [{ name: STORE_MANAGER_COOKIE, value: STORE_MANAGER_TOKEN, path: STORE_MANAGER_COOKIE_PATH, maxAge: STORE_MANAGER_MAX_AGE }],
   // Vendor Intelligence, RC Dashboard and WalkTrack: CRM's links to them go through GO_PATH, so an admin arrives signed in.
-  peers: ['https://n7v6pm6bm2.ap-south-1.awsapprunner.com', 'https://2q9cmkmxnu.ap-south-1.awsapprunner.com', 'https://na8yspyqqp.ap-south-1.awsapprunner.com'],
+  // Each peer is its base URL on hemparshwa.com (origin + basePath). OS is not one: CRM links to it with plain links.
+  // The old subdomains and their sslip.io twins stay accepted while bookmarks and open tabs still use them.
+  basePath: BASE_PATH,
+  // One sign-in: someone signed in to Hemparshwa OS gets in with their OS session (site-gate.ts, osSignIn).
+  osApp: 'crm',
+  peers: [
+    ...Object.values(PEER_URLS),
+    ...['vendor', 'rc', 'walktrack'].flatMap((app) => [`https://${app}.hemparshwa.com`, `https://${app}.13-234-229-86.sslip.io`]),
+  ],
 };
 
 // The sales workspace loads and saves through these, under the salesperson's own login.
@@ -65,18 +75,51 @@ async function salesLock(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const proto = req.headers.get('x-forwarded-proto')?.split(',')[0].trim() || req.nextUrl.protocol.replace(':', '');
   const host = req.headers.get('x-forwarded-host')?.split(',')[0].trim() || req.headers.get('host') || req.nextUrl.host;
+  // An absolute redirect loses Next's basePath, so it is added here.
+  const desk = `${proto}://${host}${BASE_PATH}${SALES_DESK}`;
   // The desk was taken away in Auth Control (Hemparshwa OS): sign them out of it and back to OS sign-in.
   if (!(await sessionStillValid(session))) {
     const res = under(pathname, '/api') || under(pathname, '/sales/api')
       ? NextResponse.json({ error: 'Your calling desk access has been removed.' }, { status: 401 })
-      : NextResponse.redirect(new URL(SALES_DESK, `${proto}://${host}`), { status: 303, headers: { 'Cache-Control': 'no-store' } });
-    res.cookies.delete(SALES_SESSION_COOKIE);
+      : NextResponse.redirect(desk, { status: 303, headers: { 'Cache-Control': 'no-store' } });
+    // Same path the cookie was set with (salesperson-auth.ts), or the browser keeps it.
+    res.cookies.set(SALES_SESSION_COOKIE, '', { path: BASE_PATH, maxAge: 0 });
     return res;
   }
   // A driver caller's desk loads only /sales/api/drivers; the lead APIs are for salespeople.
   if (under(pathname, '/sales') || (SALES_APIS.includes(pathname) && !driversOnly(session)) || under(pathname, '/api/health')) return null;
   if (under(pathname, '/api')) return NextResponse.json({ error: 'The calling desk login opens the calling desk only.' }, { status: 403 });
-  return NextResponse.redirect(new URL(SALES_DESK, `${proto}://${host}`), { status: 303, headers: { 'Cache-Control': 'no-store' } });
+  return NextResponse.redirect(desk, { status: 303, headers: { 'Cache-Control': 'no-store' } });
+}
+
+/**
+ * Lets a request through for someone limited by their OS access (phase 3c; lib/access.ts): refused with 403 when they
+ * may not do it, otherwise passed on with ACCESS_HEADER, and for the by-location lists (/crm, /daily, the customer
+ * export) with `?store=` narrowed to their stores. `grant` null: not limited, passed on unchanged.
+ */
+function admit(req: NextRequest, headers: Headers, grant: unknown | null) {
+  if (grant === null || grant === undefined) return NextResponse.next({ request: { headers } });
+  const access = cleanAccess(grant) ?? {};
+  headers.set(ACCESS_HEADER, serializeAccess(access));
+  const { pathname } = req.nextUrl;
+  const decision = decide(access, pathname, req.method);
+  if (!decision.ok) {
+    const page = (req.method === 'GET' || req.method === 'HEAD') && !under(pathname, '/api') && !req.headers.get('rsc');
+    return page
+      ? new NextResponse(`<!doctype html><meta charset="utf-8"><title>No access</title><p style="font:15px system-ui;padding:32px">${decision.message}</p>`, { status: 403, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } })
+      : NextResponse.json({ error: decision.message }, { status: 403, headers: { 'Cache-Control': 'no-store' } });
+  }
+  if (decision.scopeStore) {
+    const picked = req.nextUrl.searchParams.getAll('store').join(',') || null;
+    const store = scopedStoreParam(access, pathname, picked);
+    if (store !== picked) {
+      const url = req.nextUrl.clone();
+      url.searchParams.delete('store');
+      if (store) url.searchParams.set('store', store);
+      return NextResponse.rewrite(url, { request: { headers } });
+    }
+  }
+  return NextResponse.next({ request: { headers } });
 }
 
 export default async function proxy(req: NextRequest) {
@@ -85,14 +128,19 @@ export default async function proxy(req: NextRequest) {
   headers.delete(SALES_ONLY_HEADER);
   headers.delete(SALES_NAME_HEADER);
   headers.delete(OVERVIEW_ACCESS_HEADER);
+  // Likewise what someone signed in from their OS session may do: only admit() sets it.
+  headers.delete(ACCESS_HEADER);
   const pass = () => NextResponse.next({ request: { headers } });
   const locked = await salesLock(req);
   if (locked) return locked;
-  const gated = await siteGate(req, gate);
+  // Someone on a calling-desk login is not signed in from their OS session: the desk keeps working exactly as before
+  // (the APIs it loads stay limited to that person).
+  const onDesk = !!(await verifySalesSession(req.cookies.get(SALES_SESSION_COOKIE)?.value));
+  const gated = await siteGate(req, gate, { next: (grant) => admit(req, headers, grant), os: !onDesk });
   if (!gated) {
     // The Overview shows a module's figures only to someone signed in to that module.
     if (under(req.nextUrl.pathname, '/flow')) headers.set(OVERVIEW_ACCESS_HEADER, (await gateAccess(req, gate)).join(','));
-    return pass();
+    return admit(req, headers, await osGrant(req, gate));
   }
   if (SALES_APIS.includes(req.nextUrl.pathname)) {
     const person = deskPerson(await verifySalesSession(req.cookies.get(SALES_SESSION_COOKIE)?.value));
@@ -108,6 +156,9 @@ export default async function proxy(req: NextRequest) {
 
 export const config = {
   matcher: [
+    // The app's own root (the bare basePath): under a basePath the pattern below needs a trailing slash, so without
+    // this entry /deepambyananta itself would skip the gate.
+    '/',
     // Everything except Next internals and static files.
     '/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)',
     '/(api|trpc)(.*)',

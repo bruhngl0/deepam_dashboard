@@ -101,3 +101,60 @@ describe('site gate: opening another Deepam app', () => {
     expect(other.status).toBe(400);
   });
 });
+
+describe('site gate: one host, apps under basePaths', () => {
+  const HOST = 'https://hemparshwa.com';
+  const BASE = '/deepambyananta';
+  const VI = `${HOST}/deepambyananta/vendorintelligence`;
+  const based: GateConfig = { ...cfg, basePath: BASE, peers: [`${HOST}${BASE}`, VI, 'https://vendor.example'] };
+  // As Next hands it to the proxy: nextUrl.pathname without the basePath.
+  const at = (path: string, cookies: Record<string, string> = {}, method = 'GET') =>
+    new NextRequest(`${HOST}${BASE}${path}`, {
+      method,
+      headers: { host: 'hemparshwa.com', 'x-forwarded-proto': 'https', cookie: Object.entries(cookies).map(([k, v]) => `${k}=${v}`).join('; ') },
+      nextConfig: { basePath: BASE },
+    });
+
+  beforeEach(() => {
+    process.env.ADMIN_SSO_SECRET = SECRET;
+  });
+
+  it('accepts a pass for its base URL (and the bare origin), sets cookies on its basePath and keeps the basePath in redirects', async () => {
+    for (const aud of [`${HOST}${BASE}`, HOST]) {
+      const t = pass({ sub: 7, name: 'Admin', role: 'admin', aud, exp: now() + 60 });
+      const res = (await siteGate(at(`${ADMIN_PASS_PATH}?t=${t}&next=/crm`), based))!;
+      expect(res.headers.get('location'), aud).toBe(`${HOST}${BASE}/crm`);
+      for (const c of res.headers.getSetCookie()) expect(c, aud).toContain(`Path=${BASE};`);
+    }
+  });
+
+  it('refuses a pass for another app on the same host', async () => {
+    const t = pass({ sub: 7, name: 'Admin', role: 'admin', aud: VI, exp: now() + 60 });
+    const res = (await siteGate(at(`${ADMIN_PASS_PATH}?t=${t}&next=/crm`), based))!;
+    expect(res.headers.get('location')).toMatch(new RegExp(`^${HOST}${BASE}/__gate\\?`));
+    expect(cookiesOf(res).gate_admin).toBeUndefined();
+  });
+
+  it('sends a signed-out visitor to the form under the basePath, and the form posts there', async () => {
+    const res = (await siteGate(at('/crm'), based))!;
+    expect(res.headers.get('location')).toBe(`${HOST}${BASE}/__gate?m=any&next=%2Fcrm`);
+    const form = (await siteGate(at('/__gate?m=any&next=/crm'), based))!;
+    expect(await form.text()).toContain(`action="${BASE}/__gate"`);
+  });
+
+  it('opens a peer by its longest matching base URL, with aud = that base and next inside it', async () => {
+    const session = pass({ sub: 7, name: 'Admin', role: 'admin', exp: now() + 3600 });
+    const res = (await siteGate(at(`${GO_PATH}?to=${encodeURIComponent(`${VI}/vendors?x=1`)}`, { gate_admin: session, gate_admin_fresh: '1' }), based))!;
+    const location = new URL(res.headers.get('location')!);
+    expect(`${location.origin}${location.pathname}`).toBe(`${VI}${ADMIN_PASS_PATH}`);
+    expect(location.searchParams.get('next')).toBe('/vendors?x=1');
+    const claims = JSON.parse(Buffer.from(location.searchParams.get('t')!.split('.')[0], 'base64url').toString());
+    expect(claims.aud).toBe(VI);
+    // The peer's own root.
+    const root = (await siteGate(at(`${GO_PATH}?to=${encodeURIComponent(VI)}`, { gate_admin: session, gate_admin_fresh: '1' }), based))!;
+    expect(new URL(root.headers.get('location')!).searchParams.get('next')).toBe('/');
+    // Not a peer: a look-alike path that falls under neither base.
+    const bad = (await siteGate(at(`${GO_PATH}?to=${encodeURIComponent(`${HOST}/deepambyanantax/`)}`, { gate_admin: session }), based))!;
+    expect(bad.status).not.toBe(303);
+  });
+});
