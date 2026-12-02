@@ -8,6 +8,8 @@
  */
 
 import { requireUser } from '@/lib/auth';
+import { AccessScope } from '@/components/access-scope';
+import { PATHS } from '@/lib/access';
 import { getFilterOptions } from '@/lib/queries/customers';
 import { todayIst } from '@/lib/queries/daily';
 import { PARTNER_STATUS_LABEL, PARTNER_STATUSES, REFERRAL_STATUS_LABEL, REFERRAL_STATUSES } from '@/lib/partners/constants';
@@ -35,7 +37,7 @@ export default async function PartnersLayout({ children }: { children: React.Rea
   return (
     <>
       <ModuleFilters pages={pages} stores={options.stores} thisMonth={todayIst().slice(0, 7)} />
-      {children}
+      <AccessScope path={PATHS.partners}>{children}</AccessScope>
     </>
   );
 }

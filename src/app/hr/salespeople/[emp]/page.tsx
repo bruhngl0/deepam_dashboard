@@ -74,7 +74,7 @@ export default async function SalespersonPage({ params, searchParams }: { params
         title={who.employee?.fullName ?? profile.name}
         description={profile.storeName ?? profile.storeCode ?? undefined}
         meta={profile.aliases.length ? <>Also recorded as: {profile.aliases.map((a) => `${a.display} (${SOURCE[a.source] ?? a.source})`).join(' · ')}</> : undefined}
-        actions={<a href={`${BASE_PATH}/hr/salespeople/export${query(sp, { page: null, emp: who.employee?.employeeCode ?? emp })}`} className={button}>Export bills (CSV)</a>}
+        actions={<a data-export href={`${BASE_PATH}/hr/salespeople/export${query(sp, { page: null, emp: who.employee?.employeeCode ?? emp })}`} className={button}>Export bills (CSV)</a>}
       />
 
       <SectionLabel>Sales · from the sales sheet</SectionLabel>

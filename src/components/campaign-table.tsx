@@ -10,7 +10,8 @@ import { formatNumber, formatCurrency, CHANNEL_LABEL } from '@/lib/format';
 import type { CampaignRow } from '@/lib/queries/dashboard';
 import { CampaignCodeCell } from '@/components/campaign-code-cell';
 
-export function CampaignTable({ rows }: { rows: CampaignRow[] }) {
+/** `readOnly`: show Campaign IDs without the field to enter a missing one. */
+export function CampaignTable({ rows, readOnly = false }: { rows: CampaignRow[]; readOnly?: boolean }) {
   return (
     <section className="card rounded-2xl border border-line bg-surface p-6">
       <h2 className="text-lg font-semibold tracking-tight text-ink">By campaign</h2>
@@ -36,7 +37,7 @@ export function CampaignTable({ rows }: { rows: CampaignRow[] }) {
             {rows.map((r) => (
               <tr key={`${r.channel}-${r.id}`} className="border-t border-grid">
                 <td className="py-2.5 pr-3">
-                  <CampaignCodeCell campaignId={r.id} code={r.campaignCode} />
+                  {readOnly ? <span className="tnum text-ink-2">{r.campaignCode ?? '—'}</span> : <CampaignCodeCell campaignId={r.id} code={r.campaignCode} />}
                 </td>
                 <td className="py-2.5 text-ink">
                   {r.name}

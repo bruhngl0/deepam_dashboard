@@ -59,7 +59,7 @@ export default async function EmployeePage({ params, searchParams }: { params: P
         meta={<StatusBadge status={e.status} />}
         actions={<>
           {e.salespersonKey && <Link href={`/hr/salespeople/${e.employeeCode}`} className={button}>Sales performance</Link>}
-          <Link href={`/hr/employees/${e.employeeCode}/edit`} className={button}>Edit details</Link>
+          <Link data-edit href={`/hr/employees/${e.employeeCode}/edit`} className={button}>Edit details</Link>
         </>}
       />
       {error && <p role="alert" className="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-2 text-sm text-red-700 dark:text-red-300">{error}</p>}

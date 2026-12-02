@@ -18,7 +18,8 @@
  */
 
 import { requireApiUser } from '@/lib/auth';
-import { recordContact, isOutcome, type ListKind } from '@/lib/queries/worklist';
+import { customerStoreCode, recordContact, isOutcome, type ListKind } from '@/lib/queries/worklist';
+import { can, forbidden, locationsFor, osLocation, PATHS, requestAccess } from '@/lib/access';
 
 const LISTS: ListKind[] = ['reactivation', 'second_visit'];
 
@@ -48,6 +49,14 @@ export async function POST(request: Request) {
 
   if (!isOutcome(body.outcome)) {
     return Response.json({ error: 'outcome is not a known call outcome.' }, { status: 400 });
+  }
+
+  // Someone limited by their OS access logs calls only for customers of the stores they may edit (a customer with no
+  // known store is view-only for them).
+  const grant = requestAccess(request);
+  if (!can(grant, PATHS.crm, 'edit')) return forbidden('You can view customers but not change them.');
+  if (locationsFor(grant, PATHS.crm, 'edit') !== null && !can(grant, PATHS.crm, 'edit', osLocation(await customerStoreCode(customerId)))) {
+    return forbidden('This customer belongs to a store you can only view.');
   }
 
   // A note is free text from a store manager mid-call — trimmed and capped,

@@ -92,3 +92,92 @@ describe('one sign-in from the OS session', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe('what someone signed in from their OS session may do (phase 3c)', () => {
+  const fetchMock = vi.fn();
+  const access = {
+    'deepambyananta/flow': { view: null },
+    'deepambyananta/daily': { view: ['STR-001'] },
+    'deepambyananta/crm': { view: ['STR-001'], export: ['STR-001'] },
+    'deepambyananta/marketing': { view: null },
+    'deepambyananta/hr': { view: null },
+  };
+  beforeEach(() => {
+    clearOsSessionCache();
+    vi.stubEnv('NODE_ENV', 'production');
+    for (const m of ['OVERVIEW', 'CUSTOMER', 'MARKETING', 'HR', 'VENDOR', 'PARTNERS']) vi.stubEnv(`GATE_PASSWORD_${m}`, `${m}-pw`);
+    vi.stubEnv('ADMIN_SSO_SECRET', 'x'.repeat(40));
+    vi.stubEnv('HEMPARSHWA_INTEGRATION_TOKEN', 'bearer');
+    fetchMock.mockReset();
+    fetchMock.mockResolvedValue(Response.json({ signedIn: true, sub: 'DBYA0077', name: 'V O', admin: false, mods: ['customer', 'hr', 'marketing', 'overview'], logins: [], access }));
+    vi.stubGlobal('fetch', fetchMock);
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+  const jar = (res: Response) => res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+  const signIn = async () => jar(await proxy(request('/hr', { cookie: 'hos-session=tok' })));
+  const sent = (res: Response) => res.headers.get('x-middleware-request-x-hem-access');
+
+  it('refuses a view-only person\'s writes, server actions and downloads with 403', async () => {
+    const cookie = await signIn();
+    const write = await proxy(new NextRequest(new URL(`${BASE_PATH}/api/marketing/campaign-report`, 'http://localhost:3000'), { method: 'PUT', headers: { cookie }, nextConfig: { basePath: BASE_PATH } }));
+    expect(write.status).toBe(403);
+    expect((await write.json()).error).toMatch(/not change/);
+    const action = await proxy(new NextRequest(new URL(`${BASE_PATH}/hr/employees/new`, 'http://localhost:3000'), { method: 'POST', headers: { cookie, 'next-action': 'abc' }, nextConfig: { basePath: BASE_PATH } }));
+    expect(action.status).toBe(403);
+    expect((await proxy(request('/hr/salespeople/export', { cookie }))).status).toBe(403);
+    // Reading is fine, with the access handed on.
+    const page = await proxy(request('/hr', { cookie }));
+    expect(page.status).toBe(200);
+    expect(JSON.parse(sent(page)!)).toMatchObject({ 'deepambyananta/hr': { view: null } });
+  });
+
+  it('refuses the very first API write too (signed in from OS on that request)', async () => {
+    const res = await proxy(new NextRequest(new URL(`${BASE_PATH}/api/marketing/campaign-report`, 'http://localhost:3000'), { method: 'PUT', headers: { cookie: 'hos-session=tok' }, nextConfig: { basePath: BASE_PATH } }));
+    expect(res.status).toBe(403);
+    expect(res.headers.getSetCookie().some((c) => c.startsWith('gate_os='))).toBe(true);
+  });
+
+  it('shows a store-limited person only their store on /crm, /daily and the customer export', async () => {
+    const cookie = await signIn();
+    const crm = await proxy(request('/crm/buyers?store=JAYANAGAR', { cookie }));
+    expect(new URL(crm.headers.get('x-middleware-rewrite')!).searchParams.get('store')).toBe('MG_ROAD');
+    const all = await proxy(request('/crm', { cookie }));
+    expect(new URL(all.headers.get('x-middleware-rewrite')!).searchParams.get('store')).toBe('MG_ROAD');
+    const daily = await proxy(request('/daily?date=2026-12-01', { cookie }));
+    const url = new URL(daily.headers.get('x-middleware-rewrite')!);
+    expect(url.searchParams.get('store')).toBe('STR-001');
+    expect(url.searchParams.get('date')).toBe('2026-12-01');
+    const exp = await proxy(request('/api/customers/export?store=ONLINE', { cookie }));
+    expect(new URL(exp.headers.get('x-middleware-rewrite')!).searchParams.get('store')).toBe('MG_ROAD');
+    // Their own store needs no rewrite.
+    expect((await proxy(request('/crm?store=MG_ROAD', { cookie }))).headers.get('x-middleware-rewrite')).toBeNull();
+  });
+
+  it('leaves someone signed in with a password, without the OS session, with full access', async () => {
+    const form = await proxy(new NextRequest(new URL(`${BASE_PATH}/__gate`, 'http://localhost:3000'), {
+      method: 'POST', body: new URLSearchParams({ m: 'marketing', next: '/marketing', password: 'MARKETING-pw' }),
+      headers: { 'content-type': 'application/x-www-form-urlencoded' }, nextConfig: { basePath: BASE_PATH },
+    }));
+    const cookie = jar(form);
+    const write = await proxy(new NextRequest(new URL(`${BASE_PATH}/api/marketing/campaign-report`, 'http://localhost:3000'), { method: 'PUT', headers: { cookie }, nextConfig: { basePath: BASE_PATH } }));
+    expect(write.status).toBe(200);
+    expect(sent(write)).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('drops an access header the browser sent', async () => {
+    const form = await proxy(new NextRequest(new URL(`${BASE_PATH}/__gate`, 'http://localhost:3000'), {
+      method: 'POST', body: new URLSearchParams({ m: 'hr', next: '/hr', password: 'HR-pw' }),
+      headers: { 'content-type': 'application/x-www-form-urlencoded' }, nextConfig: { basePath: BASE_PATH },
+    }));
+    const res = await proxy(request('/hr', { cookie: jar(form), 'x-hem-access': '{}' }));
+    expect(res.status).toBe(200);
+    // Overridden request headers are listed here; the forged one is deleted, not passed on.
+    expect(res.headers.get('x-middleware-override-headers')?.split(',')).not.toContain('x-hem-access');
+    expect(sent(res)).toBeNull();
+  });
+});
+

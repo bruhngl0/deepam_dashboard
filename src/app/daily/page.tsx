@@ -21,6 +21,7 @@ import { parseStores, storeCodes, storeMatches } from '@/lib/store-filter';
 import { filterBox, filterLabel } from '@/components/filter-box';
 import { control, textButton } from '@/components/ui';
 import { withBase } from '@/lib/base-path';
+import { can, currentAccess, locationsFor, osLocation, PATHS, storesFor } from '@/lib/access';
 
 export const dynamic = 'force-dynamic';
 
@@ -62,6 +63,10 @@ function Row({ label, columns, value, total, strong }: { label: string; columns:
 export default async function DailyPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireUser();
   const sp = await searchParams;
+  // Someone limited to some stores by their OS access sees only those (the proxy narrows `store` to them; this keeps
+  // the page right on its own and the picker to their stores).
+  const grant = await currentAccess();
+  const allowedStores = storesFor(locationsFor(grant, PATHS.daily, 'view'), 'storeId');
   const requested = Array.isArray(sp.date) ? sp.date[0] : sp.date;
   const today = todayIst();
   const date = isDay(requested) && requested <= today ? requested : today;
@@ -76,11 +81,12 @@ export default async function DailyPage({ searchParams }: { searchParams: Promis
   // Stock history in analytics starts on the day it was built; before that, the live stock alerts as before.
   if (fromAnalytics) ({ crm, rc, stock } = { ...fromAnalytics, stock: fromAnalytics.stock ?? (await getStockAlerts()) });
   else [crm, rc, stock] = await Promise.all([getDailyCrm(date), getRcDaily(date), getStockAlerts()]);
-  const allColumns = buildColumns(crm.stores, rc, stock, crm.stockValue);
+  const builtColumns = buildColumns(crm.stores, rc, stock, crm.stockValue);
+  const allColumns = allowedStores ? builtColumns.filter((c) => allowedStores.includes(c.storeCode)) : builtColumns;
   // Picked stores narrow the table, its totals and the stock alerts to those stores; calls and follow-ups stay company-wide.
   const known = storeCodes(pickedStore).filter((code) => allColumns.some((c) => c.storeCode === code));
-  const store = known.length ? known.join(',') : null;
-  const columns = store ? allColumns.filter((c) => known.includes(c.storeCode)) : allColumns;
+  const store = known.length ? known.join(',') : allowedStores ? allColumns.map((c) => c.storeCode).join(',') : null;
+  const columns = store ? allColumns.filter((c) => storeCodes(store).includes(c.storeCode)) : allColumns;
   const inStore = (code: string | null) => storeMatches(store, code);
   const scopeName = store ? columns.map((c) => `${c.name} (${c.storeCode})`).join(', ') : null;
   const sum = (pick: (c: Column) => number) => columns.reduce((n, c) => n + pick(c), 0);
@@ -151,7 +157,7 @@ export default async function DailyPage({ searchParams }: { searchParams: Promis
             <button className={textButton}>Show</button>
           </form>
           {date < today && <Link href={dayLink(shiftDay(date, 1))} className="rounded-lg border border-line px-3 py-2 font-medium text-ink hover:bg-inset">Next day →</Link>}
-          <WhatsAppShare text={whatsappText} to={process.env.DAILY_WHATSAPP_TO?.replace(/[^0-9]/g, '') || null} label="WhatsApp export" />
+          {columns.every((c) => can(grant, PATHS.daily, 'export', osLocation(c.storeCode))) && <WhatsAppShare text={whatsappText} to={process.env.DAILY_WHATSAPP_TO?.replace(/[^0-9]/g, '') || null} label="WhatsApp export" />}
         </nav>
       </header>
 

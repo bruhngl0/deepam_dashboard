@@ -29,6 +29,14 @@
  * Answers are kept in memory for a minute per token. Without the token env, or with OS unreachable, nothing changes.
  * The module passwords stay as a backup.
  *
+ * What they may do (phase 3c): when OS's answer carries `access` (per tree path, the allowed actions and locations) and
+ * the person is not an admin, the module cookies minted for them are not the password's token but `os.<signed claims>`
+ * (module, grant id, expiry; HMAC under a key derived from HEMPARSHWA_INTEGRATION_TOKEN), and OS_GRANT_COOKIE holds the
+ * signed `access` with the same grant id. Such a cookie lets the person in only while OS_GRANT_COOKIE is there and
+ * matches, so deleting the access cookie, or stretching a cookie's lifetime in the browser, signs them out instead of
+ * lifting their limits. `osGrant` tells the app whether a request is limited, and how (null: not limited). Someone signed
+ * in with a password or as an admin is never limited; an older OS without `access` mints exactly what it did before.
+ *
  * The same file is copied into CRM, Vendor Intelligence, RC Dashboard and WalkTrack;
  * keep the copies identical.
  */
@@ -77,6 +85,10 @@ const PASS_SECONDS = 60;
 export const OS_GRANT_SECONDS = 10 * 60;
 /** Hemparshwa OS's session cookie (set by OS on path "/"). */
 export const OS_SESSION_COOKIE = 'hos-session';
+/** The signed `access` of a person signed in from their OS session (see the header). */
+export const OS_GRANT_COOKIE = 'gate_os';
+/** Starts a module cookie minted from an OS session with `access`. */
+const OS_MARK = 'os.';
 const encoder = new TextEncoder();
 
 async function sha256(text: string) {
@@ -108,7 +120,16 @@ async function signedIn(req: NextRequest, m: GateModule) {
   if (password === undefined) return true;
   if (password === null) return false;
   const cookie = req.cookies.get(cookieName(m))?.value;
+  if (cookie?.startsWith(OS_MARK)) return osModuleValid(req, m, cookie);
   return !!cookie && (await same(cookie, await tokenFor(m, password)));
+}
+
+/** Signed in to `m` with its password (or open in development), not from an OS session. */
+async function passwordSignedIn(req: NextRequest, m: GateModule) {
+  const password = passwordOf(m);
+  if (password === undefined) return true;
+  const cookie = req.cookies.get(cookieName(m))?.value;
+  return !!password && !!cookie && !cookie.startsWith(OS_MARK) && (await same(cookie, await tokenFor(m, password)));
 }
 
 // Only same-site paths, so the form cannot be used to bounce people elsewhere.
@@ -237,6 +258,58 @@ async function signed(claims: AdminClaims) {
   return `${body}.${await hmac(ssoSecret()!, body)}`;
 }
 
+// ── Cookies minted from an OS session with `access` (phase 3c) ──
+type OsModuleClaims = { m: string; g: string; exp: number };
+type OsGrantClaims = { g: string; sub: string; exp: number; a: unknown };
+
+/** The key for OS-minted cookies: derived from the integration token (always set when OS sign-in works). */
+const osKey = () => {
+  const token = process.env.HEMPARSHWA_INTEGRATION_TOKEN;
+  return token ? `site-gate-os:${token}` : null;
+};
+
+async function osSigned(claims: object) {
+  const body = base64url(encoder.encode(JSON.stringify(claims)));
+  return `${body}.${await hmac(osKey()!, body)}`;
+}
+
+/** The claims of a value osSigned made, or null when forged, expired or the key is gone. */
+async function readOsSigned<T extends { exp: number }>(value: string | null | undefined): Promise<T | null> {
+  const key = osKey();
+  if (!key || !value) return null;
+  const [body, signature] = value.split('.');
+  if (!body || !signature || !(await same(signature, await hmac(key, body)))) return null;
+  try {
+    const claims = JSON.parse(fromBase64url(body));
+    return claims && Number(claims.exp) * 1000 > Date.now() ? (claims as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+const osGrantCookie = (req: NextRequest) => readOsSigned<OsGrantClaims>(req.cookies.get(OS_GRANT_COOKIE)?.value);
+
+/** An OS-minted module cookie counts only for its module and while the access cookie of the same grant is there. */
+async function osModuleValid(req: NextRequest, m: GateModule, cookie: string) {
+  const claims = await readOsSigned<OsModuleClaims>(cookie.slice(OS_MARK.length));
+  if (!claims || claims.m !== m.key || typeof claims.g !== 'string') return false;
+  const grant = await osGrantCookie(req);
+  return !!grant && grant.g === claims.g;
+}
+
+/**
+ * How this request is limited by its OS access: the `access` OS answered (per tree path), or null when it is not limited
+ * (an admin session, a module password, an open path, or no OS sign-in with access).
+ */
+export async function osGrant(req: NextRequest, cfg: GateConfig): Promise<unknown | null> {
+  if (await adminSession(req)) return null;
+  const need = cfg.moduleFor(req.nextUrl.pathname);
+  if (!need) return null;
+  for (const m of need === 'any' ? cfg.modules : [need]) if (await passwordSignedIn(req, m)) return null;
+  const grant = await osGrantCookie(req);
+  return grant ? grant.a ?? {} : null;
+}
+
 /** A pass, minted by Hemparshwa's /go or by another Deepam app's GO_PATH: one minute, for this app only. */
 async function adminPassValid(req: NextRequest, cfg: GateConfig, pass: string | null) {
   const claims = await readSigned(pass);
@@ -330,7 +403,8 @@ async function goToPeer(req: NextRequest, cfg: GateConfig) {
   return new NextResponse(null, { status: 303, headers: { Location: location, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
 }
 
-type OsAnswer = { admin: boolean; mods: string[]; logins: string[]; sub: string; name: string } | null;
+/** `access`: what OS says they may do, per tree path (phase 3c); undefined from an older OS (full access, as before). */
+type OsAnswer = { admin: boolean; mods: string[]; logins: string[]; sub: string; name: string; access?: unknown } | null;
 const OS_CACHE_MS = 60_000;
 // OS down or erroring: no answer, remembered briefly so each request does not wait for the timeout again.
 const OS_ERROR_CACHE_MS = 15_000;
@@ -374,6 +448,7 @@ async function osAnswer(token: string, app: string): Promise<OsAnswer> {
         logins: Array.isArray(body.logins) ? body.logins.map(String) : [],
         sub: String(body.sub ?? ''),
         name: String(body.name ?? ''),
+        access: body.access && typeof body.access === 'object' && !Array.isArray(body.access) ? body.access : undefined,
       };
     }
   } catch {
@@ -386,15 +461,17 @@ async function osAnswer(token: string, app: string): Promise<OsAnswer> {
 
 /**
  * Signs in someone whose OS session covers `need`, with the cookies the equivalent pass sets (OS_GRANT_SECONDS long):
- * a page is sent back to itself so they apply, an API request goes on with them (`next`). Null: no grant for this path.
+ * a page is sent back to itself so they apply, an API request goes on with them (`next`, given the person's `access`
+ * when they are limited by it, as osGrant would). Null: no grant for this path.
  */
-async function osSignIn(req: NextRequest, cfg: GateConfig, need: GateModule | 'any', next: () => NextResponse): Promise<NextResponse | null> {
+async function osSignIn(req: NextRequest, cfg: GateConfig, need: GateModule | 'any', next: (grant: unknown | null) => NextResponse): Promise<NextResponse | null> {
   const token = req.cookies.get(OS_SESSION_COOKIE)?.value;
   if (!cfg.osApp || !token) return null;
   const answer = await osAnswer(token, cfg.osApp);
   if (!answer) return null;
 
   let cookies: GateCookie[];
+  let grant: unknown | null = null;
   if (answer.admin && ssoSecret()) {
     cookies = await adminCookies(cfg, { sub: answer.sub, name: answer.name, role: 'admin', exp: 0 }, OS_GRANT_SECONDS);
   } else {
@@ -403,11 +480,26 @@ async function osSignIn(req: NextRequest, cfg: GateConfig, need: GateModule | 'a
     // Only modules whose cookie can be minted count, or the redirect below would come straight back here.
     const opened = cfg.modules.filter((m) => mods.includes(m.key) && passwordOf(m));
     if (!opened.some((m) => need === 'any' || m === need)) return null;
-    cookies = await moduleCookies(cfg, mods, answer.logins, OS_GRANT_SECONDS);
-    if (answer.admin) cookies.push(...capped((await cfg.adminCookies?.()) ?? [], OS_GRANT_SECONDS));
+    if (answer.access !== undefined && !answer.admin && osKey()) {
+      // Limited by their access: signed module cookies tied to the access cookie. A module they are already signed in
+      // to with its password keeps that cookie (and full access there).
+      const g = hex(crypto.getRandomValues(new Uint8Array(16)));
+      const exp = Math.floor(Date.now() / 1000) + OS_GRANT_SECONDS;
+      cookies = [];
+      for (const m of opened) {
+        if (await passwordSignedIn(req, m)) continue;
+        cookies.push({ name: cookieName(m), value: OS_MARK + (await osSigned({ m: m.key, g, exp })), maxAge: OS_GRANT_SECONDS });
+      }
+      cookies.push(...capped((await cfg.moduleCookies?.(answer.logins)) ?? [], OS_GRANT_SECONDS));
+      cookies.push({ name: OS_GRANT_COOKIE, value: await osSigned({ g, sub: answer.sub, exp, a: answer.access }), maxAge: OS_GRANT_SECONDS });
+      grant = answer.access;
+    } else {
+      cookies = await moduleCookies(cfg, mods, answer.logins, OS_GRANT_SECONDS);
+      if (answer.admin) cookies.push(...capped((await cfg.adminCookies?.()) ?? [], OS_GRANT_SECONDS));
+    }
   }
   const { pathname, search } = req.nextUrl;
-  if (pathname.startsWith('/api/')) return withCookies(cfg, next(), cookies);
+  if (pathname.startsWith('/api/')) return withCookies(cfg, next(grant), cookies);
   return withCookies(cfg, redirect(req, cfg, pathname + search), cookies);
 }
 
@@ -421,12 +513,13 @@ export async function gateAccess(req: NextRequest, cfg: GateConfig): Promise<str
 
 /**
  * Returns the response to send instead of the page, or null to let the request through. A request let in by its OS
- * session on an API path gets `next()` (default NextResponse.next()) with the new cookies; `os: false` skips the OS check.
+ * session on an API path gets `next(grant)` (default NextResponse.next()) with the new cookies, `grant` being what
+ * osGrant would say for it; `os: false` skips the OS check.
  */
 export async function siteGate(
   req: NextRequest,
   cfg: GateConfig,
-  opts: { next?: () => NextResponse; os?: boolean } = {},
+  opts: { next?: (grant: unknown | null) => NextResponse; os?: boolean } = {},
 ): Promise<NextResponse | null> {
   const { pathname, search } = req.nextUrl;
   if (pathname === ADMIN_PASS_PATH && req.method === 'GET') return adminSignIn(req, cfg);

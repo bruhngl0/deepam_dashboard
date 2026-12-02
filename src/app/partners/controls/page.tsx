@@ -108,7 +108,7 @@ export default async function ControlsPage({ searchParams }: { searchParams: Pro
           <Panel title="Manual adjustments" description="A correction either way (negative recovers an amount), on the partner's next statement once someone other than who entered it approves. Settled statements are never edited." icon="sliders" count={pendingAdj.length}>
             <div className="space-y-2">
               {pendingAdj.map((a) => (
-                <form key={a.id} action={adjustmentAction} className="flex flex-wrap items-center gap-2 rounded-xl border border-line p-2 text-sm"><Hidden values={{ id: a.id, do: 'approve' }} />
+                <form key={a.id} data-approve action={adjustmentAction} className="flex flex-wrap items-center gap-2 rounded-xl border border-line p-2 text-sm"><Hidden values={{ id: a.id, do: 'approve' }} />
                   <span className="flex-1">{a.partnerName} · {formatCurrency(a.amount)} · {a.reason} <span className="text-xs text-ink-muted">({a.by})</span></span>
                   <ByField className="w-28" /><button className={primaryButton}>Approve</button>
                 </form>))}

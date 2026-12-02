@@ -103,7 +103,7 @@ export default async function CounterTargetsPage({ searchParams }: { searchParam
         <section key={s.code} className="space-y-3">
           <div className="flex items-center gap-3">
             <div className="flex-1"><SectionLabel>{s.name} · sales up to {upToLabel(s.upTo)}</SectionLabel></div>
-            <Link href={`/hr/counter-targets/edit?store=${s.code}&month=${month}`} className={button}>{s.results.length ? 'Edit targets' : 'Set targets'}</Link>
+            <Link data-edit href={`/hr/counter-targets/edit?store=${s.code}&month=${month}`} className={button}>{s.results.length ? 'Edit targets' : 'Set targets'}</Link>
           </div>
           {s.results.length > 0 && (
             <div className={`${card} overflow-hidden`}>

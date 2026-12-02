@@ -50,8 +50,11 @@ const selectClass = control;
 
 export function FilterBar({
   channels,
+  canExport = true,
 }: {
   channels: string[];
+  /** False hides Export CSV (no export in the person's OS access). */
+  canExport?: boolean;
 }) {
   const { setParam, params, pending } = useSetParam();
 
@@ -162,7 +165,7 @@ export function FilterBar({
       {/* Every filter above, minus page/pageSize — export has no pages. A
           plain navigation link, not a fetch: the browser's own download
           handling is simpler and more reliable than reimplementing it. */}
-      <a
+      {canExport && <a
         href={`${BASE_PATH}/api/customers/export?${(() => {
           const p = new URLSearchParams(params.toString());
           p.delete('page');
@@ -172,7 +175,7 @@ export function FilterBar({
         className={button}
       >
         Export CSV
-      </a>
+      </a>}
 
       {active > 0 && (
         <button

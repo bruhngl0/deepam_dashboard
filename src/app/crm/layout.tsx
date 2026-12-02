@@ -16,15 +16,19 @@ import { getSalesDateBounds } from '@/lib/queries/dashboard';
 import { getFilterOptions } from '@/lib/queries/customers';
 import { MasterFilterBar } from '@/components/master-filter-bar';
 import { requireUser } from '@/lib/auth';
+import { currentAccess, locationsFor, PATHS, storesFor } from '@/lib/access';
 
 export default async function CrmLayout({ children }: { children: React.ReactNode }) {
   await requireUser();
 
-  const [dateBounds, options] = await Promise.all([getSalesDateBounds(), getFilterOptions()]);
+  const [dateBounds, options, grant] = await Promise.all([getSalesDateBounds(), getFilterOptions(), currentAccess()]);
+  // Someone limited to some stores by their OS access picks among those only (the proxy narrows `store` to them too).
+  const allowed = storesFor(locationsFor(grant, PATHS.crm, 'view'), 'code');
+  const stores = allowed ? options.stores.filter((s) => allowed.includes(s.code)) : options.stores;
 
   return (
     <>
-      <MasterFilterBar stores={options.stores} dateBounds={dateBounds} />
+      <MasterFilterBar stores={stores} dateBounds={dateBounds} />
       {children}
     </>
   );

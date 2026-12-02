@@ -23,6 +23,7 @@ import {
   COOLOFF_DAYS,
   type ListKind,
 } from '@/lib/queries/worklist';
+import { can, currentAccess, osLocation, PATHS } from '@/lib/access';
 import { WorklistRow, type WorklistItem } from '@/components/worklist-row';
 import { WorklistControls } from '@/components/worklist-controls';
 import { Pagination } from '@/components/filters';
@@ -79,6 +80,10 @@ export default async function WorklistPage({ searchParams }: { searchParams: Sea
     pageSize: Number(one(params.pageSize) ?? 25),
   };
 
+  // Someone limited by their OS access logs calls only for customers of stores they may edit; a reactivation row has
+  // no reliable store, so it is view-only unless they may edit everywhere.
+  const grant = await currentAccess();
+
   const [list, summary] = await Promise.all([
     listKind === 'reactivation' ? getReactivationList(filters) : getSecondVisitList(filters),
     getOutreachSummary(),
@@ -102,6 +107,7 @@ export default async function WorklistPage({ searchParams }: { searchParams: Sea
         contactCount: r.contactCount,
         lastContactedAt: r.lastContactedAt,
         lastOutcome: r.lastOutcome,
+        readOnly: !can(grant, PATHS.crm, 'edit', null),
         headline: `${formatNumber(r.priorBills)} past bills worth ${formatCurrency(r.priorAmount)} — last bought ${formatDate(r.lastBillDate)}`,
         meta: [
           r.registeredStore ? `Registered at ${r.registeredStore}` : null,
@@ -121,6 +127,7 @@ export default async function WorklistPage({ searchParams }: { searchParams: Sea
       contactCount: r.contactCount,
       lastContactedAt: r.lastContactedAt,
       lastOutcome: r.lastOutcome,
+      readOnly: !can(grant, PATHS.crm, 'edit', osLocation(r.storeCode)),
       headline: `Spent ${formatCurrency(r.visitSpend)} on ${formatNumber(r.units)} unit${r.units === 1 ? '' : 's'}, ${formatNumber(r.daysSince)} days ago`,
       meta: [
         r.storeName,
@@ -235,7 +242,7 @@ export default async function WorklistPage({ searchParams }: { searchParams: Sea
           </div>
         ) : (
           items.map((item) => (
-            <WorklistRow key={item.customerId} item={item} listKind={listKind} />
+            <WorklistRow key={item.customerId} item={item} listKind={listKind} readOnly={item.readOnly} />
           ))
         )}
 

@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { BASE_PATH, PEER_URLS } from '@/lib/base-path';
-import { gateAccess, siteGate, type GateConfig, type GateModule } from '@/lib/site-gate';
+import { gateAccess, osGrant, siteGate, type GateConfig, type GateModule } from '@/lib/site-gate';
+import { ACCESS_HEADER, cleanAccess, decide, scopedStoreParam, serializeAccess } from '@/lib/access';
 import { OVERVIEW_ACCESS_HEADER } from '@/lib/overview/modules';
 import { deskPerson, driversOnly, sessionStillValid } from '@/lib/desk-access';
 import { SALES_NAME_HEADER, SALES_ONLY_HEADER, SALES_SESSION_COOKIE, verifySalesSession } from '@/lib/sales-session';
@@ -91,23 +92,55 @@ async function salesLock(req: NextRequest) {
   return NextResponse.redirect(desk, { status: 303, headers: { 'Cache-Control': 'no-store' } });
 }
 
+/**
+ * Lets a request through for someone limited by their OS access (phase 3c; lib/access.ts): refused with 403 when they
+ * may not do it, otherwise passed on with ACCESS_HEADER, and for the by-location lists (/crm, /daily, the customer
+ * export) with `?store=` narrowed to their stores. `grant` null: not limited, passed on unchanged.
+ */
+function admit(req: NextRequest, headers: Headers, grant: unknown | null) {
+  if (grant === null || grant === undefined) return NextResponse.next({ request: { headers } });
+  const access = cleanAccess(grant) ?? {};
+  headers.set(ACCESS_HEADER, serializeAccess(access));
+  const { pathname } = req.nextUrl;
+  const decision = decide(access, pathname, req.method);
+  if (!decision.ok) {
+    const page = (req.method === 'GET' || req.method === 'HEAD') && !under(pathname, '/api') && !req.headers.get('rsc');
+    return page
+      ? new NextResponse(`<!doctype html><meta charset="utf-8"><title>No access</title><p style="font:15px system-ui;padding:32px">${decision.message}</p>`, { status: 403, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } })
+      : NextResponse.json({ error: decision.message }, { status: 403, headers: { 'Cache-Control': 'no-store' } });
+  }
+  if (decision.scopeStore) {
+    const picked = req.nextUrl.searchParams.getAll('store').join(',') || null;
+    const store = scopedStoreParam(access, pathname, picked);
+    if (store !== picked) {
+      const url = req.nextUrl.clone();
+      url.searchParams.delete('store');
+      if (store) url.searchParams.set('store', store);
+      return NextResponse.rewrite(url, { request: { headers } });
+    }
+  }
+  return NextResponse.next({ request: { headers } });
+}
+
 export default async function proxy(req: NextRequest) {
   // Only this proxy may say a request came in on a salesperson login alone; a header the browser sent is dropped.
   const headers = new Headers(req.headers);
   headers.delete(SALES_ONLY_HEADER);
   headers.delete(SALES_NAME_HEADER);
   headers.delete(OVERVIEW_ACCESS_HEADER);
+  // Likewise what someone signed in from their OS session may do: only admit() sets it.
+  headers.delete(ACCESS_HEADER);
   const pass = () => NextResponse.next({ request: { headers } });
   const locked = await salesLock(req);
   if (locked) return locked;
   // Someone on a calling-desk login is not signed in from their OS session: the desk keeps working exactly as before
   // (the APIs it loads stay limited to that person).
   const onDesk = !!(await verifySalesSession(req.cookies.get(SALES_SESSION_COOKIE)?.value));
-  const gated = await siteGate(req, gate, { next: pass, os: !onDesk });
+  const gated = await siteGate(req, gate, { next: (grant) => admit(req, headers, grant), os: !onDesk });
   if (!gated) {
     // The Overview shows a module's figures only to someone signed in to that module.
     if (under(req.nextUrl.pathname, '/flow')) headers.set(OVERVIEW_ACCESS_HEADER, (await gateAccess(req, gate)).join(','));
-    return pass();
+    return admit(req, headers, await osGrant(req, gate));
   }
   if (SALES_APIS.includes(req.nextUrl.pathname)) {
     const person = deskPerson(await verifySalesSession(req.cookies.get(SALES_SESSION_COOKIE)?.value));

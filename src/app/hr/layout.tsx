@@ -8,6 +8,8 @@ import { getSalesDateBounds } from '@/lib/queries/dashboard';
 import { getFilterOptions } from '@/lib/queries/customers';
 import { ModuleFilters, type FilterField, type FilterPage } from '@/components/module-filters';
 import { requireUser } from '@/lib/auth';
+import { AccessScope } from '@/components/access-scope';
+import { PATHS } from '@/lib/access';
 import { listEmployees, STATUSES } from '@/lib/hr/employees';
 import { todayIst } from '@/lib/queries/daily';
 
@@ -36,7 +38,7 @@ export default async function HrLayout({ children }: { children: React.ReactNode
   return (
     <>
       <ModuleFilters pages={pages} stores={options.stores} dateBounds={dateBounds} thisMonth={todayIst().slice(0, 7)} />
-      {children}
+      <AccessScope path={PATHS.hr}>{children}</AccessScope>
     </>
   );
 }

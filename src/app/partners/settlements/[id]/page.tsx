@@ -27,7 +27,7 @@ const Row = ({ label, value, strong = false, note }: { label: string; value: num
 
 function Form({ id, back, what, children, label, tone = 'primary' }: { id: number; back: string; what: string; children?: React.ReactNode; label: string; tone?: 'primary' | 'plain' }) {
   return (
-    <form action={settlementAction} className="flex flex-wrap items-center gap-2">
+    <form action={settlementAction} data-approve={what === 'approve' || what === 'pay' || undefined} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="id" value={id} /><input type="hidden" name="do" value={what} /><input type="hidden" name="back" value={back} />
       {children}<ByField /><button type="submit" className={tone === 'primary' ? primaryButton : button}>{label}</button>
     </form>

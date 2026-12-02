@@ -49,9 +49,12 @@ export interface WorklistItem {
   headline: string;
   /** Secondary facts, shown as a muted line. */
   meta: string;
+  /** Not loggable by this person (set by the page from their OS access). */
+  readOnly?: boolean;
 }
 
-export function WorklistRow({ item, listKind }: { item: WorklistItem; listKind: ListKind }) {
+/** `readOnly`: the person may view this customer but not log calls for them (their OS access, lib/access.ts). */
+export function WorklistRow({ item, listKind, readOnly = false }: { item: WorklistItem; listKind: ListKind; readOnly?: boolean }) {
   const router = useRouter();
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState<string | null>(null);
@@ -130,7 +133,7 @@ export function WorklistRow({ item, listKind }: { item: WorklistItem; listKind: 
         </div>
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+      {!readOnly && <div className="mt-3 flex flex-wrap items-center gap-2">
         {QUICK.map((q) => (
           <button
             key={q.value}
@@ -158,7 +161,7 @@ export function WorklistRow({ item, listKind }: { item: WorklistItem; listKind: 
           </span>
         )}
         {error && <span className="text-sm text-ink-2">{error}</span>}
-      </div>
+      </div>}
     </div>
   );
 }

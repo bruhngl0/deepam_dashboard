@@ -38,7 +38,7 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
   return (
     <main className="mx-auto w-full max-w-[92rem] space-y-6 px-4 py-8 sm:px-6 lg:px-8">
       <PartnerHeader icon="wallet" eyebrow="Ananta Partner Network" title={`Payouts · ${monthLabel(month)}`} description="Each partner's commission for the month (validated bills at the month's level rate) and the monthly bonus. Pay after the month ends, then record the payment reference."
-        actions={<><span className="inline-flex overflow-hidden rounded-xl border border-line bg-surface shadow-sm"><Link href={`/partners/payouts?month=${shift(month, -1)}`} className="inline-flex items-center gap-1 px-3 py-2 text-sm font-medium text-ink hover:bg-inset"><Icon name="left" />{monthLabel(shift(month, -1))}</Link><Link href={`/partners/payouts?month=${shift(month, 1)}`} className="inline-flex items-center gap-1 border-l border-line px-3 py-2 text-sm font-medium text-ink hover:bg-inset">{monthLabel(shift(month, 1))}<Icon name="right" /></Link></span><a href={`${BASE_PATH}/partners/payouts/export?month=${month}`} className={button}><Icon name="download" />Download CSV</a></>} />
+        actions={<><span className="inline-flex overflow-hidden rounded-xl border border-line bg-surface shadow-sm"><Link href={`/partners/payouts?month=${shift(month, -1)}`} className="inline-flex items-center gap-1 px-3 py-2 text-sm font-medium text-ink hover:bg-inset"><Icon name="left" />{monthLabel(shift(month, -1))}</Link><Link href={`/partners/payouts?month=${shift(month, 1)}`} className="inline-flex items-center gap-1 border-l border-line px-3 py-2 text-sm font-medium text-ink hover:bg-inset">{monthLabel(shift(month, 1))}<Icon name="right" /></Link></span><a data-export href={`${BASE_PATH}/partners/payouts/export?month=${month}`} className={button}><Icon name="download" />Download CSV</a></>} />
       <Notices sp={sp} />
       {open && <Callout tone="info" title={`${monthLabel(month)} has not ended`}>Amounts are estimates and move with the month&rsquo;s sales and returns. They can be paid from the 1st of next month.</Callout>}
 
@@ -68,7 +68,7 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
                   <td className={td}>
                     {l.status === 'on_hold' && <span className="text-xs text-amber-700 dark:text-amber-300">On hold: payouts stopped</span>}
                     {!open && l.status !== 'on_hold' && l.validated + unpaidBonus(l) > 0 && (
-                      <form action={markPaidAction} className="flex gap-1">
+                      <form data-approve action={markPaidAction} className="flex gap-1">
                         <input type="hidden" name="id" value={l.partnerId} /><input type="hidden" name="month" value={month} /><input type="hidden" name="back" value={back} />
                         <input name="reference" required maxLength={120} placeholder="UTR / cheque no." className={`${control} w-40 py-1`} aria-label={`Payment reference for ${l.partnerName}`} />
                         <button type="submit" className={primaryButton}>Mark paid</button>

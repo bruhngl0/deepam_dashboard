@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearOsSessionCache, siteGate, type GateConfig } from './site-gate';
+import { clearOsSessionCache, osGrant, siteGate, type GateConfig } from './site-gate';
 
 const SECRET = 'x'.repeat(40);
 const ORIGIN = 'https://hemparshwa.com';
@@ -142,5 +142,73 @@ describe('one sign-in from the OS session', () => {
     const peerCfg = { ...cfg, peers: ['https://hemparshwa.com/deepambyananta/vendorintelligence'] };
     const res = (await siteGate(request(`/__gate/go?to=${encodeURIComponent('https://hemparshwa.com/deepambyananta/vendorintelligence/x')}`, jar(first)), peerCfg))!;
     expect(res.headers.get('location')).toBe('https://hemparshwa.com/deepambyananta/vendorintelligence/x');
+  });
+
+  describe('limited by OS access (phase 3c)', () => {
+    const access = { 'deepambyananta/marketing': { view: null }, 'deepambyananta/crm': { view: ['STR-001'] } };
+    const limitedAnswer = { signedIn: true, sub: 'DBYA0050', name: 'C D', admin: false, mods: ['customer', 'marketing'], logins: [], access };
+
+    it('mints signed module cookies and the access cookie, 10 minutes each', async () => {
+      osSays(limitedAnswer);
+      const res = (await siteGate(request('/marketing', 'hos-session=tok-l1'), cfg))!;
+      expect(res.status).toBe(303);
+      expect(names(res)).toEqual(['gate_customer', 'gate_marketing', 'gate_os']);
+      for (const c of res.headers.getSetCookie()) expect(c).toContain('Max-Age=600;');
+      expect(res.headers.getSetCookie()[0]).toMatch(/^gate_customer=os\./);
+      // With them the request goes through, limited by the access OS gave.
+      const next = request('/marketing', jar(res));
+      expect(await siteGate(next, cfg)).toBeNull();
+      expect(await osGrant(next, cfg)).toEqual(access);
+    });
+
+    it('signs out (back to OS / the gate) instead of lifting limits when the access cookie is gone or forged', async () => {
+      osSays(limitedAnswer);
+      const cookies = jar((await siteGate(request('/marketing', 'hos-session=tok-l2'), cfg))!);
+      const withoutAccess = cookies.split('; ').filter((c) => !c.startsWith('gate_os=')).join('; ');
+      const gone = (await siteGate(request('/marketing', withoutAccess), cfg))!;
+      expect(gone.headers.get('location')).toContain('/__gate?m=marketing');
+      // A tampered access cookie (someone widening their own access) fails its signature the same way.
+      const forged = cookies.replace(/gate_os=([^.]+)\./, (_, body) => `gate_os=${Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(body, 'base64url').toString()), a: {} })).toString('base64url')}.`);
+      expect((await siteGate(request('/marketing', forged), cfg))!.status).toBe(303);
+      // Another module's signed cookie does not open this one.
+      const swapped = cookies.replace(/gate_marketing=[^;]+/, `gate_marketing=${/gate_customer=([^;]+)/.exec(cookies)![1]}`);
+      expect((await siteGate(request('/marketing', swapped), cfg))!.status).toBe(303);
+    });
+
+    it('lets an API request with a limited grant go on, handing the access to next()', async () => {
+      osSays(limitedAnswer);
+      const next = vi.fn(() => NextResponse.next());
+      const res = (await siteGate(request('/api/x', 'hos-session=tok-l3'), cfg, { next }))!;
+      expect(next).toHaveBeenCalledWith(access);
+      expect(names(res)).toContain('gate_os');
+    });
+
+    it('does not limit someone signed in with a password, nor an admin', async () => {
+      const pw = jar((await siteGate(new NextRequest(`http://10.0.0.1:3000${BASE}/__gate`, {
+        method: 'POST', body: new URLSearchParams({ m: 'marketing', next: '/marketing', password: 'marketing-pw' }),
+        headers: { 'content-type': 'application/x-www-form-urlencoded' }, nextConfig: { basePath: BASE },
+      }), cfg))!);
+      expect(await osGrant(request('/marketing', pw), cfg)).toBeNull();
+      // OS signs them in to the rest; the module they opened with the password keeps its cookie and full access.
+      osSays(limitedAnswer);
+      const res = (await siteGate(request('/crm', `${pw}; hos-session=tok-l4`), cfg))!;
+      expect(names(res)).toEqual(['gate_customer', 'gate_os']);
+      const both = `${pw}; ${jar(res)}`;
+      expect(await osGrant(request('/marketing', both), cfg)).toBeNull();
+      expect(await osGrant(request('/crm', both), cfg)).toEqual(access);
+
+      osSays({ ...limitedAnswer, admin: true });
+      const admin = (await siteGate(request('/crm', 'hos-session=tok-l5'), cfg))!;
+      expect(names(admin)).not.toContain('gate_os');
+      expect(await osGrant(request('/crm', jar(admin)), cfg)).toBeNull();
+    });
+
+    it('mints what it did before for an OS that sends no access', async () => {
+      osSays({ ...limitedAnswer, access: undefined });
+      const res = (await siteGate(request('/marketing', 'hos-session=tok-l6'), cfg))!;
+      expect(names(res)).toEqual(['gate_customer', 'gate_marketing']);
+      expect(res.headers.getSetCookie()[0]).not.toMatch(/^gate_customer=os\./);
+      expect(await osGrant(request('/marketing', jar(res)), cfg)).toBeNull();
+    });
   });
 });
