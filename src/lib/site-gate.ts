@@ -15,6 +15,12 @@
  * never sees a password here. GO_PATH sends a signed-in admin on to another Deepam app with a
  * fresh pass, so moving between the apps needs no password either.
  *
+ * Since the apps share one host (https://hemparshwa.com, each under its own Next basePath, `cfg.basePath`), an app is
+ * identified by its base URL = public origin + basePath (CRM https://hemparshwa.com/deepambyananta). A pass's `aud` is
+ * that base URL (the bare origin is still accepted, for passes from apps not yet updated); every path this file takes
+ * or builds (`next`, GATE_PATH, ...) is inside the app, without the basePath, which is added only to what the browser
+ * sees (Location headers, the form's action) and to cookie paths, so apps on the same host keep their cookies apart.
+ *
  * The same file is copied into CRM, Vendor Intelligence, RC Dashboard and WalkTrack;
  * keep the copies identical.
  */
@@ -23,7 +29,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 
 export type GateModule = { key: string; label: string; password: () => string | undefined };
 
-/** A cookie for one of the app's own logins. `path` defaults to '/'. */
+/** A cookie for one of the app's own logins. `path` is a browser path (with the basePath); it defaults to the basePath, or '/'. */
 export type GateCookie = { name: string; value: string; path?: string; maxAge: number };
 
 export type GateConfig = {
@@ -34,8 +40,13 @@ export type GateConfig = {
   moduleFor: (pathname: string) => GateModule | 'any' | null;
   /** The app's own logins (admin, staff, store counters) to sign the Hemparshwa admin in to as well. */
   adminCookies?: () => GateCookie[] | Promise<GateCookie[]>;
-  /** Origins of the other Deepam apps this one links to through GO_PATH. */
+  /**
+   * Base URLs (origin + basePath, no trailing slash) of the other Deepam apps this one links to through GO_PATH. A bare
+   * origin is a peer with no basePath (Hemparshwa OS, or an app still on its own subdomain).
+   */
   peers?: string[];
+  /** This app's Next basePath ('' or e.g. '/deepambyananta'): Next strips it from req.nextUrl.pathname, so it is added back here. */
+  basePath?: string;
 };
 
 export const GATE_PATH = '/__gate';
@@ -96,16 +107,22 @@ function publicOrigin(req: NextRequest) {
   return `${proto}://${host}`;
 }
 
-function redirect(req: NextRequest, path: string, headers: Record<string, string> = {}) {
+const basePathOf = (cfg: GateConfig) => (cfg.basePath ?? '').replace(/\/+$/, '');
+
+/** This app's identity on the shared host: the public origin plus its basePath. */
+const baseUrl = (req: NextRequest, cfg: GateConfig) => `${publicOrigin(req)}${basePathOf(cfg)}`;
+
+/** `path` is inside the app (no basePath); the Location gets the basePath, which an absolute redirect would lose. */
+function redirect(req: NextRequest, cfg: GateConfig, path: string, headers: Record<string, string> = {}) {
   return new NextResponse(null, {
     status: 303,
-    headers: { Location: new URL(path, publicOrigin(req)).toString(), 'Cache-Control': 'no-store', ...headers },
+    headers: { Location: new URL(`${basePathOf(cfg)}${path}`, publicOrigin(req)).toString(), 'Cache-Control': 'no-store', ...headers },
   });
 }
 
-function setCookie(c: GateCookie) {
+function setCookie(cfg: GateConfig, c: GateCookie) {
   const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
-  return `${c.name}=${c.value}; Path=${c.path ?? '/'}; Max-Age=${c.maxAge}; HttpOnly; SameSite=Lax${secure}`;
+  return `${c.name}=${c.value}; Path=${c.path ?? (basePathOf(cfg) || '/')}; Max-Age=${c.maxAge}; HttpOnly; SameSite=Lax${secure}`;
 }
 
 const escape = (s: string) =>
@@ -128,7 +145,7 @@ input:focus{outline:2px solid var(--accent);outline-offset:1px}
 button{margin-top:16px;width:100%;padding:10px;border:0;border-radius:10px;background:var(--accent);color:#fff;font:inherit;font-weight:600;cursor:pointer}
 .err{color:var(--bad);font-size:13px;margin:10px 0 0}
 </style></head><body>
-<form method="post" action="${GATE_PATH}">
+<form method="post" action="${escape(basePathOf(cfg) + GATE_PATH)}">
 <h1>${escape(title)}</h1><p>Enter the password to continue.</p>
 <input type="hidden" name="m" value="${escape(chosen ? chosen.key : 'any')}">
 <input type="hidden" name="next" value="${escape(next)}">
@@ -148,7 +165,7 @@ async function signIn(req: NextRequest, cfg: GateConfig) {
   try {
     data = await req.formData();
   } catch {
-    return redirect(req, GATE_PATH);
+    return redirect(req, cfg, GATE_PATH);
   }
   const key = String(data.get('m') ?? '');
   const next = safeNext(data.get('next'));
@@ -158,7 +175,7 @@ async function signIn(req: NextRequest, cfg: GateConfig) {
   for (const m of candidates) {
     const password = passwordOf(m);
     if (!password || !given || !(await same(given, password))) continue;
-    return redirect(req, next, { 'Set-Cookie': setCookie({ name: cookieName(m), value: await tokenFor(m, password), maxAge: MAX_AGE }) });
+    return redirect(req, cfg, next, { 'Set-Cookie': setCookie(cfg, { name: cookieName(m), value: await tokenFor(m, password), maxAge: MAX_AGE }) });
   }
   // Slows down guessing.
   await new Promise((resolve) => setTimeout(resolve, 600));
@@ -204,10 +221,12 @@ async function signed(claims: AdminClaims) {
 }
 
 /** A pass, minted by Hemparshwa's /go or by another Deepam app's GO_PATH: one minute, for this app only. */
-async function adminPassValid(req: NextRequest, pass: string | null) {
+async function adminPassValid(req: NextRequest, cfg: GateConfig, pass: string | null) {
   const claims = await readSigned(pass);
+  // For this app's base URL; the bare origin too, for passes minted before the apps moved under one host.
+  const audiences = [baseUrl(req, cfg), publicOrigin(req)];
   // Short-lived and for this app only, so a pass seen in a log or history is soon worthless.
-  return claims && claims.aud === publicOrigin(req) && claims.exp * 1000 < Date.now() + 5 * 60_000 ? claims : null;
+  return claims && audiences.includes(claims.aud ?? '') && claims.exp * 1000 < Date.now() + 5 * 60_000 ? claims : null;
 }
 
 /** The admin session this app keeps once a pass has been accepted (see ADMIN_COOKIE). */
@@ -227,24 +246,33 @@ async function adminCookies(cfg: GateConfig, claims: AdminClaims): Promise<GateC
   return cookies;
 }
 
-function withCookies(response: NextResponse, cookies: GateCookie[]) {
-  for (const c of cookies) response.headers.append('Set-Cookie', setCookie(c));
+function withCookies(cfg: GateConfig, response: NextResponse, cookies: GateCookie[]) {
+  for (const c of cookies) response.headers.append('Set-Cookie', setCookie(cfg, c));
   return response;
 }
 
 async function adminSignIn(req: NextRequest, cfg: GateConfig) {
   const params = req.nextUrl.searchParams;
   const next = safeNext(params.get('next'));
-  const claims = await adminPassValid(req, params.get('t'));
+  const claims = await adminPassValid(req, cfg, params.get('t'));
   // A bad or expired pass falls back to the ordinary password form.
-  if (!claims) return redirect(req, `${GATE_PATH}?${new URLSearchParams({ m: 'any', next })}`);
-  return withCookies(redirect(req, next), await adminCookies(cfg, claims));
+  if (!claims) return redirect(req, cfg, `${GATE_PATH}?${new URLSearchParams({ m: 'any', next })}`);
+  return withCookies(cfg, redirect(req, cfg, next), await adminCookies(cfg, claims));
+}
+
+/** The peer base URL `target` falls under: the longest match, since one app's base can prefix another's. */
+function peerFor(target: URL, peers: string[]) {
+  const href = target.href;
+  return peers
+    .map((p) => p.replace(/\/+$/, ''))
+    .filter((p) => href === p || href.startsWith(`${p}/`))
+    .sort((a, b) => b.length - a.length)[0] ?? null;
 }
 
 /**
  * Opens another Deepam app (cfg.peers). A signed-in admin goes through that app's
- * ADMIN_PASS_PATH with a one-minute pass for it, so they arrive signed in there too;
- * anyone else is sent to the app as is and meets its own password.
+ * ADMIN_PASS_PATH with a one-minute pass for it (aud = its base URL), so they arrive
+ * signed in there too; anyone else is sent to the app as is and meets its own password.
  */
 async function goToPeer(req: NextRequest, cfg: GateConfig) {
   let target: URL;
@@ -253,12 +281,15 @@ async function goToPeer(req: NextRequest, cfg: GateConfig) {
   } catch {
     return new NextResponse('Unknown app', { status: 400 });
   }
-  if (!(cfg.peers ?? []).includes(target.origin)) return new NextResponse('Unknown app', { status: 400 });
+  const peer = peerFor(target, cfg.peers ?? []);
+  if (!peer) return new NextResponse('Unknown app', { status: 400 });
   const session = await adminSession(req);
   let location = target.toString();
   if (session) {
-    const pass = await signed({ sub: session.sub, name: session.name, role: 'admin', aud: target.origin, exp: Math.floor(Date.now() / 1000) + PASS_SECONDS });
-    location = `${target.origin}${ADMIN_PASS_PATH}?${new URLSearchParams({ t: pass, next: target.pathname + target.search })}`;
+    const pass = await signed({ sub: session.sub, name: session.name, role: 'admin', aud: peer, exp: Math.floor(Date.now() / 1000) + PASS_SECONDS });
+    // `next` is inside the peer: its basePath (the peer base's path) comes off.
+    const next = target.pathname.slice(new URL(peer).pathname.replace(/\/+$/, '').length) || '/';
+    location = `${peer}${ADMIN_PASS_PATH}?${new URLSearchParams({ t: pass, next: next + target.search })}`;
   }
   return new NextResponse(null, { status: 303, headers: { Location: location, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
 }
@@ -287,7 +318,7 @@ export async function siteGate(req: NextRequest, cfg: GateConfig): Promise<NextR
   const session = await adminSession(req);
   const page = (req.method === 'GET' || req.method === 'HEAD') && !pathname.startsWith('/api/');
   if (session && page && !req.cookies.get(FRESH_COOKIE)) {
-    return withCookies(redirect(req, pathname + search), await adminCookies(cfg, session));
+    return withCookies(cfg, redirect(req, cfg, pathname + search), await adminCookies(cfg, session));
   }
 
   const need = cfg.moduleFor(pathname);
@@ -299,5 +330,5 @@ export async function siteGate(req: NextRequest, cfg: GateConfig): Promise<NextR
     return NextResponse.json({ error: 'Sign in required' }, { status: 401, headers: { 'Cache-Control': 'no-store' } });
   }
   const params = new URLSearchParams({ m: need === 'any' ? 'any' : need.key, next: pathname + search });
-  return redirect(req, `${GATE_PATH}?${params}`);
+  return redirect(req, cfg, `${GATE_PATH}?${params}`);
 }

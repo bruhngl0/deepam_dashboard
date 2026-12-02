@@ -17,6 +17,7 @@ import { useRef, useState } from 'react';
 import { formatNumber } from '@/lib/format';
 import type { MasterSheetPreviewResponse } from '@/app/api/import/master-sheet/preview/route';
 import type { MasterSheetCommitSummary } from '@/lib/import/master-sheet';
+import { BASE_PATH } from '@/lib/base-path';
 
 type Status = 'idle' | 'previewing' | 'previewed' | 'committing' | 'committed' | 'error';
 
@@ -57,7 +58,7 @@ export function ImportForm({ commitEnabled }: { commitEnabled: boolean }) {
     try {
       const body = new FormData();
       body.append('file', file);
-      const res = await fetch('/api/import/master-sheet/preview', { method: 'POST', body });
+      const res = await fetch(`${BASE_PATH}/api/import/master-sheet/preview`, { method: 'POST', body });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? 'Preview failed.');
       setPreview(json);
@@ -77,7 +78,7 @@ export function ImportForm({ commitEnabled }: { commitEnabled: boolean }) {
     try {
       const body = new FormData();
       body.append('file', file);
-      const res = await fetch('/api/import/master-sheet/commit', { method: 'POST', body });
+      const res = await fetch(`${BASE_PATH}/api/import/master-sheet/commit`, { method: 'POST', body });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? 'Import failed.');
       setCommitResult(json);

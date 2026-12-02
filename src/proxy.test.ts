@@ -2,18 +2,23 @@ import { describe, expect, it } from 'vitest';
 import { NextRequest } from 'next/server';
 import proxy from './proxy';
 import { SALES_SESSION_COOKIE, salesSessionToken } from '@/lib/sales-session';
+import { BASE_PATH } from '@/lib/base-path';
+
+// As Next hands requests to the proxy: under the basePath, which nextUrl.pathname leaves out.
+const request = (path: string, headers: HeadersInit = {}) =>
+  new NextRequest(new URL(path === '/' ? BASE_PATH : `${BASE_PATH}${path}`, 'http://localhost:3000'), { headers, nextConfig: { basePath: BASE_PATH } });
 
 async function hit(path: string, sales: boolean, employee = 'DBYA0012') {
   const headers = new Headers();
   if (sales) headers.set('cookie', `${SALES_SESSION_COOKIE}=${await salesSessionToken(employee)}`);
-  return proxy(new NextRequest(new URL(path, 'http://localhost:3000'), { headers }));
+  return proxy(request(path, headers));
 }
 const lockedTo = (res: Response) => (res.status === 303 ? new URL(res.headers.get('location')!).pathname : null);
 
 describe('salesperson lock', () => {
   it('sends a calling-desk login from the hub and every module back to the desk', async () => {
     for (const path of ['/', '/flow', '/daily', '/hr', '/hr/employees', '/crm', '/crm/buyers', '/marketing', '/marketing-team', '/vendor', '/partners', '/store-manager', '/__gate']) {
-      expect(lockedTo(await hit(path, true)), path).toBe('/sales/workspace');
+      expect(lockedTo(await hit(path, true)), path).toBe(`${BASE_PATH}/sales/workspace`);
     }
   });
   it('refuses every other API', async () => {
@@ -32,14 +37,14 @@ describe('salesperson lock', () => {
     for (const path of ['/', '/hr', '/crm']) expect(lockedTo(await hit(path, false)), path).toBeNull();
   });
   it('ignores a forged desk cookie', async () => {
-    const res = await proxy(new NextRequest(new URL('/hr', 'http://localhost:3000'), { headers: { cookie: `${SALES_SESSION_COOKIE}=DBYA0012.forged` } }));
+    const res = await proxy(request('/hr', { cookie: `${SALES_SESSION_COOKIE}=DBYA0012.forged` }));
     expect(lockedTo(res)).toBeNull();
   });
 });
 
 describe('driver caller lock', () => {
   it('keeps a driver caller (Ravi) on the desk and away from the lead APIs', async () => {
-    for (const path of ['/', '/marketing', '/crm']) expect(lockedTo(await hit(path, true, 'DBYA0099')), path).toBe('/sales/workspace');
+    for (const path of ['/', '/marketing', '/crm']) expect(lockedTo(await hit(path, true, 'DBYA0099')), path).toBe(`${BASE_PATH}/sales/workspace`);
     for (const path of ['/api/marketing/dataset', '/api/marketing/calls', '/api/marketing/drivers']) {
       expect((await hit(path, true, 'DBYA0099')).status, path).toBe(403);
     }

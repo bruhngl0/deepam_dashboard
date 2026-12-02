@@ -22,6 +22,7 @@ import { StatTile } from '@/components/stat-tiles';
 import { formatCurrency, formatCurrencyCompact, formatDate, formatNumber } from '@/lib/format';
 import { requireUser } from '@/lib/auth';
 import { FilterSlot } from '@/components/filter-box';
+import { withBase } from '@/lib/base-path';
 
 export const dynamic = 'force-dynamic';
 
@@ -121,7 +122,7 @@ export default async function NewCustomersPage({ searchParams }: { searchParams:
               <Link key={key} href={href({ segment: key })} className={tab(segment === key)}>{NEW_CUSTOMER_SEGMENT_INFO[key].label}</Link>
             ))}
           </nav>
-          <form className="flex gap-2" action="/crm/new-customers">
+          <form className="flex gap-2" action={withBase("/crm/new-customers")}>
             {from && <input type="hidden" name="from" value={from} />}
             {to && <input type="hidden" name="to" value={to} />}
             {store && <input type="hidden" name="store" value={store} />}

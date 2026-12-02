@@ -5,6 +5,7 @@
  * module reads like a page in any other. Use these instead of writing the classes out again.
  */
 
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { FilterSlot } from './filter-box';
 
@@ -64,7 +65,7 @@ export function Kpi({ label, value, caption, onClick, href }: {
     {caption && <p className="mt-2 text-sm text-ink-2">{caption}</p>}
   </>;
   const cls = `${card} flex flex-col px-5 py-4 text-left`;
-  if (href) return <a href={href} className={`${cls} card-interactive transition-colors hover:border-accent`}>{body}</a>;
+  if (href) return <Link href={href} className={`${cls} card-interactive transition-colors hover:border-accent`}>{body}</Link>;
   if (onClick) return <button type="button" onClick={onClick} className={`${cls} card-interactive transition-colors hover:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40`}>{body}</button>;
   return <div className={cls}>{body}</div>;
 }

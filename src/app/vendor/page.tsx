@@ -2,10 +2,11 @@
 
 import { redirect } from 'next/navigation';
 import { requireUser } from '@/lib/auth';
+import { goTo, PEER_URLS } from '@/lib/base-path';
 
 export const dynamic = 'force-dynamic';
 
 export default async function VendorPage() {
   await requireUser();
-  redirect('/__gate/go?to=https%3A%2F%2Fvendor.hemparshwa.com%2F');
+  redirect(goTo(PEER_URLS.vendor));
 }

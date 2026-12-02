@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { storeName, callsForSync, campaignName, type Dataset, type Lead, type Sale } from '@/lib/marketing/local';
 import { routeLabel, TAG_LABELS } from '@/lib/marketing/sheet-routing';
 import { button as uiButton, card as uiCard, control, primaryButton } from './ui';
+import { BASE_PATH, withBase } from '@/lib/base-path';
 // The shared compact look (components/ui.tsx), under the names the marketing screens already use.
 export const button = uiButton;
 export const primary = primaryButton;
@@ -37,10 +38,10 @@ const synced = new Set<string>();
 export function syncCalls(d: Dataset) {
   const pending = callsForSync(d).filter(c => !synced.has(c.id)).slice(0, 500);
   if (!pending.length) return;
-  fetch('/api/marketing/calls', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(pending) })
+  fetch(`${BASE_PATH}/api/marketing/calls`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(pending) })
     .then(r => { if (r.ok) pending.forEach(c => synced.add(c.id)); }).catch(() => {});
 }
-const DATASET = '/api/marketing/dataset';
+const DATASET = withBase('/api/marketing/dataset');
 const REFRESH_MS = 60_000;
 const WRITE_CHUNK = 500;
 async function getJson<T>(url: string): Promise<T> {

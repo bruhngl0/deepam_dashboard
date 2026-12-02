@@ -11,6 +11,7 @@ import { useRef, useState } from 'react';
 import { formatCurrency, formatNumber, formatDate } from '@/lib/format';
 import type { VendorStockPreviewResponse } from '@/app/api/import/vendor-stock/preview/route';
 import type { VendorStockCommitResult } from '@/lib/import/vendor-stock';
+import { BASE_PATH } from '@/lib/base-path';
 
 type Status = 'idle' | 'previewing' | 'previewed' | 'committing' | 'committed' | 'error';
 
@@ -38,7 +39,7 @@ export function VendorStockImportForm() {
     try {
       const body = new FormData();
       body.append('file', file);
-      const res = await fetch('/api/import/vendor-stock/preview', { method: 'POST', body });
+      const res = await fetch(`${BASE_PATH}/api/import/vendor-stock/preview`, { method: 'POST', body });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? 'Preview failed.');
       setPreview(json);
@@ -58,7 +59,7 @@ export function VendorStockImportForm() {
     try {
       const body = new FormData();
       body.append('file', file);
-      const res = await fetch('/api/import/vendor-stock/commit', { method: 'POST', body });
+      const res = await fetch(`${BASE_PATH}/api/import/vendor-stock/commit`, { method: 'POST', body });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? 'Import failed.');
       setCommitResult(json);

@@ -20,6 +20,7 @@ import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { useCallback, useTransition } from 'react';
 import { CHANNEL_LABEL, VALUE_TIER_LABEL, VALUE_TIER_ORDER, formatNumber } from '@/lib/format';
 import { button, control, textButton } from '@/components/ui';
+import { BASE_PATH } from '@/lib/base-path';
 
 export function useSetParam() {
   const router = useRouter();
@@ -162,7 +163,7 @@ export function FilterBar({
           plain navigation link, not a fetch: the browser's own download
           handling is simpler and more reliable than reimplementing it. */}
       <a
-        href={`/api/customers/export?${(() => {
+        href={`${BASE_PATH}/api/customers/export?${(() => {
           const p = new URLSearchParams(params.toString());
           p.delete('page');
           p.delete('pageSize');

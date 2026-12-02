@@ -30,6 +30,7 @@ import { StatTile } from '@/components/stat-tiles';
 import { formatCurrency, formatNumber, formatDate, REMARK_LABEL } from '@/lib/format';
 import { requireUser } from '@/lib/auth';
 import { FilterSlot } from '@/components/filter-box';
+import { BASE_PATH } from '@/lib/base-path';
 
 export const dynamic = 'force-dynamic';
 
@@ -196,7 +197,7 @@ export default async function WorklistPage({ searchParams }: { searchParams: Sea
         {LISTS.map((l) => (
           <a
             key={l.kind}
-            href={`/crm/worklist?list=${l.kind}`}
+            href={`${BASE_PATH}/crm/worklist?list=${l.kind}`}
             aria-current={l.kind === listKind ? 'page' : undefined}
             className={`rounded-xl px-4 py-2 text-sm font-medium transition-colors ${
               l.kind === listKind

@@ -9,6 +9,7 @@ import { refreshReferrals } from '@/lib/partners/store';
 import { formatCurrency, formatDate, formatNumber, formatPhone } from '@/lib/format';
 import { button, card } from '@/components/ui';
 import { Empty, Icon, Notices, one, PartnerBadge, PartnerHeader, td, th, tr, Who } from '../ui';
+import { withBase } from '@/lib/base-path';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,7 +28,7 @@ export default async function PartnerListPage({ searchParams }: { searchParams: 
   return (
     <main className="mx-auto w-full max-w-[92rem] space-y-6 px-4 py-8 sm:px-6 lg:px-8">
       <PartnerHeader icon="users" eyebrow="Ananta Partner Network" title="Partners" description="Applications from the public form and every approved partner. Open one to approve it, collect documents and send the links."
-        meta={`${formatNumber(partners.length)} ${filtered ? 'matching' : 'in all'}${from || to ? ` · applied ${rangeLabel(from, to)}` : ''}`} actions={<a href="/deepampartner" target="_blank" rel="noreferrer" className={button}><Icon name="plus" />Add an application</a>} />
+        meta={`${formatNumber(partners.length)} ${filtered ? 'matching' : 'in all'}${from || to ? ` · applied ${rangeLabel(from, to)}` : ''}`} actions={<a href={withBase("/deepampartner")} target="_blank" rel="noreferrer" className={button}><Icon name="plus" />Add an application</a>} />
       <Notices sp={sp} />
 
 

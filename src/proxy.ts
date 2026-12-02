@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { BASE_PATH, PEER_URLS } from '@/lib/base-path';
 import { gateAccess, siteGate, type GateConfig, type GateModule } from '@/lib/site-gate';
 import { OVERVIEW_ACCESS_HEADER } from '@/lib/overview/modules';
 import { deskPerson, driversOnly, sessionStillValid } from '@/lib/desk-access';
@@ -45,8 +46,13 @@ const gate: GateConfig = {
   // personal: they belong to one employee each.
   adminCookies: () => [{ name: STORE_MANAGER_COOKIE, value: STORE_MANAGER_TOKEN, path: STORE_MANAGER_COOKIE_PATH, maxAge: STORE_MANAGER_MAX_AGE }],
   // Vendor Intelligence, RC Dashboard and WalkTrack: CRM's links to them go through GO_PATH, so an admin arrives signed in.
-  // The sslip.io names stay accepted while bookmarks and open tabs still use them.
-  peers: ['vendor', 'rc', 'walktrack'].flatMap((app) => [`https://${app}.hemparshwa.com`, `https://${app}.13-234-229-86.sslip.io`]),
+  // Each peer is its base URL on hemparshwa.com (origin + basePath). OS is not one: CRM links to it with plain links.
+  // The old subdomains and their sslip.io twins stay accepted while bookmarks and open tabs still use them.
+  basePath: BASE_PATH,
+  peers: [
+    ...Object.values(PEER_URLS),
+    ...['vendor', 'rc', 'walktrack'].flatMap((app) => [`https://${app}.hemparshwa.com`, `https://${app}.13-234-229-86.sslip.io`]),
+  ],
 };
 
 // The sales workspace loads and saves through these, under the salesperson's own login.
@@ -66,18 +72,21 @@ async function salesLock(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const proto = req.headers.get('x-forwarded-proto')?.split(',')[0].trim() || req.nextUrl.protocol.replace(':', '');
   const host = req.headers.get('x-forwarded-host')?.split(',')[0].trim() || req.headers.get('host') || req.nextUrl.host;
+  // An absolute redirect loses Next's basePath, so it is added here.
+  const desk = `${proto}://${host}${BASE_PATH}${SALES_DESK}`;
   // The desk was taken away in Auth Control (Hemparshwa OS): sign them out of it and back to OS sign-in.
   if (!(await sessionStillValid(session))) {
     const res = under(pathname, '/api') || under(pathname, '/sales/api')
       ? NextResponse.json({ error: 'Your calling desk access has been removed.' }, { status: 401 })
-      : NextResponse.redirect(new URL(SALES_DESK, `${proto}://${host}`), { status: 303, headers: { 'Cache-Control': 'no-store' } });
-    res.cookies.delete(SALES_SESSION_COOKIE);
+      : NextResponse.redirect(desk, { status: 303, headers: { 'Cache-Control': 'no-store' } });
+    // Same path the cookie was set with (salesperson-auth.ts), or the browser keeps it.
+    res.cookies.set(SALES_SESSION_COOKIE, '', { path: BASE_PATH, maxAge: 0 });
     return res;
   }
   // A driver caller's desk loads only /sales/api/drivers; the lead APIs are for salespeople.
   if (under(pathname, '/sales') || (SALES_APIS.includes(pathname) && !driversOnly(session)) || under(pathname, '/api/health')) return null;
   if (under(pathname, '/api')) return NextResponse.json({ error: 'The calling desk login opens the calling desk only.' }, { status: 403 });
-  return NextResponse.redirect(new URL(SALES_DESK, `${proto}://${host}`), { status: 303, headers: { 'Cache-Control': 'no-store' } });
+  return NextResponse.redirect(desk, { status: 303, headers: { 'Cache-Control': 'no-store' } });
 }
 
 export default async function proxy(req: NextRequest) {
@@ -109,6 +118,9 @@ export default async function proxy(req: NextRequest) {
 
 export const config = {
   matcher: [
+    // The app's own root (the bare basePath): under a basePath the pattern below needs a trailing slash, so without
+    // this entry /deepambyananta itself would skip the gate.
+    '/',
     // Everything except Next internals and static files.
     '/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)',
     '/(api|trpc)(.*)',

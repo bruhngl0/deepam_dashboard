@@ -13,6 +13,7 @@
 
 import Link from 'next/link';
 import { requireUser } from '@/lib/auth';
+import { peerHref } from '@/lib/base-path';
 
 export default async function HeroPage() {
   // Before any query runs — the proxy redirect is not the boundary.
@@ -95,7 +96,7 @@ export default async function HeroPage() {
         </Link>
 
         <a
-          href="/__gate/go?to=https%3A%2F%2Fvendor.hemparshwa.com%2F"
+          href={peerHref("vendor")}
           rel="noreferrer"
           className="card card-interactive group flex flex-col gap-2 rounded-2xl border border-line bg-surface p-6 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
@@ -113,7 +114,7 @@ export default async function HeroPage() {
         </a>
 
         <a
-          href="/__gate/go?to=https%3A%2F%2Frc.hemparshwa.com%2F"
+          href={peerHref("rc")}
           rel="noreferrer"
           className="card card-interactive group flex flex-col gap-2 rounded-2xl border border-line bg-surface p-6 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
@@ -130,7 +131,7 @@ export default async function HeroPage() {
         </a>
 
         <a
-          href="/__gate/go?to=https%3A%2F%2Fwalktrack.hemparshwa.com%2F"
+          href={peerHref("walktrack")}
           rel="noreferrer"
           className="card card-interactive group flex flex-col gap-2 rounded-2xl border border-line bg-surface p-6 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
@@ -147,7 +148,7 @@ export default async function HeroPage() {
         </a>
 
         <a
-          href="https://os.hemparshwa.com/cash"
+          href="/deepambyananta/cashmanagement"
           rel="noreferrer"
           className="card card-interactive group flex flex-col gap-2 rounded-2xl border border-line bg-surface p-6 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
@@ -166,7 +167,7 @@ export default async function HeroPage() {
         </a>
 
         <a
-          href="https://os.hemparshwa.com/tasks"
+          href="/tasks"
           rel="noreferrer"
           className="card card-interactive group flex flex-col gap-2 rounded-2xl border border-line bg-surface p-6 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >

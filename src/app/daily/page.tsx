@@ -20,6 +20,7 @@ import { StoreMultiSelect } from '@/components/store-multi-select';
 import { parseStores, storeCodes, storeMatches } from '@/lib/store-filter';
 import { filterBox, filterLabel } from '@/components/filter-box';
 import { control, textButton } from '@/components/ui';
+import { withBase } from '@/lib/base-path';
 
 export const dynamic = 'force-dynamic';
 
@@ -142,7 +143,7 @@ export default async function DailyPage({ searchParams }: { searchParams: Promis
         </div>
         <nav aria-label="Choose day" className="flex flex-wrap items-center gap-2 text-sm">
           <Link href={dayLink(shiftDay(date, -1))} className="rounded-lg border border-line px-3 py-2 font-medium text-ink hover:bg-inset">← Previous day</Link>
-          <form action="/daily" role="search" aria-label="Filters" className={filterBox}>
+          <form action={withBase("/daily")} role="search" aria-label="Filters" className={filterBox}>
             <span className="text-xs font-medium text-ink-muted">Filter</span>
             <StoreMultiSelect name="store" stores={allColumns.map((c) => ({ code: c.storeCode, name: c.name }))} value={known} showCodes className={control} />
             <label className={filterLabel} htmlFor="daily-date">Day</label>

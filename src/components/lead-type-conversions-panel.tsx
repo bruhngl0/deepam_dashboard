@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import type { Costed, LeadTypeConversions } from '@/lib/marketing/lead-type-conversions';
 import { card } from './marketing-shared';
+import { BASE_PATH } from '@/lib/base-path';
 
 const rupees = (value: number | null) => value === null ? '—' : `₹${Math.round(value).toLocaleString('en-IN')}`;
 const pct = (part: number, whole: number) => whole ? `${(part / whole * 100).toFixed(1)}%` : '—';
@@ -24,7 +25,7 @@ export function useLeadTypeConversions() {
   const [error, setError] = useState('');
   useEffect(() => {
     let live = true;
-    fetch('/api/marketing/lead-type-conversions', { cache: 'no-store' })
+    fetch(`${BASE_PATH}/api/marketing/lead-type-conversions`, { cache: 'no-store' })
       .then(async (r) => { const body = await r.json().catch(() => ({})); if (!r.ok) throw new Error(body.error ?? 'Could not load store visit and virtual call conversions.'); return body as LeadTypeConversions; })
       .then((body) => { if (live) setData(body); }, (e: Error) => { if (live) setError(e.message); });
     return () => { live = false; };

@@ -26,6 +26,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { formatNumber, formatPhone, formatDate, orNotProvided, REMARK_LABEL } from '@/lib/format';
 import type { ListKind, ScoreComponent } from '@/lib/queries/worklist';
+import { BASE_PATH } from '@/lib/base-path';
 
 /** The outcomes worth one tap. `pending`/`other` live in the dropdown, not here. */
 const QUICK: { value: string; label: string; tone: string }[] = [
@@ -61,7 +62,7 @@ export function WorklistRow({ item, listKind }: { item: WorklistItem; listKind: 
     setSaving(outcome);
     setError(null);
     try {
-      const res = await fetch('/api/outreach/contact', {
+      const res = await fetch(`${BASE_PATH}/api/outreach/contact`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -93,7 +94,7 @@ export function WorklistRow({ item, listKind }: { item: WorklistItem; listKind: 
         <div className="min-w-[18rem] flex-1">
           <div className="flex flex-wrap items-baseline gap-2">
             <a
-              href={`/crm/buyers/${item.customerId}`}
+              href={`${BASE_PATH}/crm/buyers/${item.customerId}`}
               className="font-medium text-ink underline-offset-2 hover:text-accent hover:underline"
             >
               {orNotProvided(item.fullName)}

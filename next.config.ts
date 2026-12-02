@@ -1,6 +1,10 @@
 import type { NextConfig } from "next";
+import { BASE_PATH } from "./src/lib/base-path";
 
 const nextConfig: NextConfig = {
+  // Hemparshwa brand URLs: the CRM is served at https://hemparshwa.com/deepambyananta (see src/lib/base-path.ts).
+  // The redirects below are app paths; Next prefixes them with the basePath.
+  basePath: BASE_PATH,
   async redirects() {
     return [
       {

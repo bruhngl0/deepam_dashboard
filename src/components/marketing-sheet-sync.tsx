@@ -3,11 +3,12 @@ import { useEffect, useState } from 'react';
 import { SOURCES } from '@/lib/marketing/local';
 import type { SheetSource, SyncStatus } from '@/lib/marketing/sheet-sync';
 import { button, card, Field, input, primary } from './marketing-shared';
+import { withBase } from '@/lib/base-path';
 
 type Overview = { serviceEmail: string; keyError: string; sheets: SheetSource[]; status: SyncStatus | null; checkedAt: string | null; intervalMinutes: number };
 const ist = (iso: string) => new Date(iso).toLocaleString('sv-SE', { timeZone: 'Asia/Kolkata' }).slice(0, 16);
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const API = '/api/marketing/sheet-sync';
+const API = withBase('/api/marketing/sheet-sync');
 
 /** Connects Google Sheets as live sources of leads. Every tab that is a lead list is imported. */
 export function MarketingSheetSync({ onSynced }: { onSynced?: () => void }) {

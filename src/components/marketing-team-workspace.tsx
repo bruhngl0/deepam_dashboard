@@ -9,6 +9,7 @@ import { control, textButton } from './ui';
 import { useUrlState } from '@/lib/use-url-state';
 import { StoreMultiSelect } from '@/components/store-multi-select';
 import { storeCodes } from '@/lib/store-filter';
+import { BASE_PATH } from '@/lib/base-path';
 
 function dashboardStats(data: Dataset, leads: Lead[]) {
   const stats = metrics(data, leads);
@@ -56,7 +57,7 @@ export function MarketingTeamWorkspace() {
   const syncFromCrm = async () => {
     setSyncing(true); setSyncNote('');
     try {
-      const r = await fetch('/api/marketing/crm-conversions', { method: 'POST' });
+      const r = await fetch(`${BASE_PATH}/api/marketing/crm-conversions`, { method: 'POST' });
       const body = await r.json().catch(() => ({})) as { billsAdded?: number; convertedLeads?: number; latestBill?: string | null; error?: string };
       if (!r.ok) throw new Error(body.error ?? 'Could not sync from Deepam CRM. Try again.');
       await refresh();

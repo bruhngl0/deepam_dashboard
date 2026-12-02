@@ -12,6 +12,7 @@ import { useRef, useState } from 'react';
 import { formatNumber } from '@/lib/format';
 import type { InstagramLeadsPreviewResponse } from '@/app/api/import/instagram-leads/preview/route';
 import type { InstagramLeadsCommitResult } from '@/lib/import/instagram-leads';
+import { BASE_PATH } from '@/lib/base-path';
 
 type Status = 'idle' | 'previewing' | 'previewed' | 'committing' | 'committed' | 'error';
 
@@ -39,7 +40,7 @@ export function InstagramLeadsImportForm() {
     try {
       const body = new FormData();
       body.append('file', file);
-      const res = await fetch('/api/import/instagram-leads/preview', { method: 'POST', body });
+      const res = await fetch(`${BASE_PATH}/api/import/instagram-leads/preview`, { method: 'POST', body });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? 'Preview failed.');
       setPreview(json);
@@ -59,7 +60,7 @@ export function InstagramLeadsImportForm() {
     try {
       const body = new FormData();
       body.append('file', file);
-      const res = await fetch('/api/import/instagram-leads/commit', { method: 'POST', body });
+      const res = await fetch(`${BASE_PATH}/api/import/instagram-leads/commit`, { method: 'POST', body });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? 'Import failed.');
       setCommitResult(json);

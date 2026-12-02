@@ -1,4 +1,5 @@
 import { cookies } from 'next/headers';
+import { BASE_PATH, HEMPARSHWA_OS_SIGNIN_URL } from './base-path';
 import { deskPerson, type DeskPerson } from './desk-access';
 import type { Desk } from './sales-pass';
 import { SALES_SESSION_COOKIE, salesSessionToken, verifySalesSession } from './sales-session';
@@ -6,15 +7,16 @@ import type { Salesperson } from './salespeople';
 
 export const SALES_LOGIN_ROUTE = '/sales';
 /** Everyone signs in at Hemparshwa OS; a salesperson arrives from there at /sales/sso, signed in to their desk. */
-export const HEMPARSHWA_OS_URL = 'https://os.hemparshwa.com/';
+export { HEMPARSHWA_OS_SIGNIN_URL };
 export const SALES_WORKSPACE_ROUTE = '/sales/workspace';
 
-// Path "/" so the workspace's calls to /api/marketing/* carry the session too.
+// The app's basePath (not just /sales) so the workspace's calls to /api/marketing/* carry the session too, and not "/"
+// so it never reaches the other apps on hemparshwa.com.
 const cookieOptions = {
   httpOnly: true,
   sameSite: 'lax' as const,
   secure: process.env.NODE_ENV === 'production',
-  path: '/',
+  path: BASE_PATH,
 };
 
 /** A salesperson signed in to their calling desk (not a drivers-only caller). The proxy has checked the desk still stands. */

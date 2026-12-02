@@ -102,7 +102,7 @@ const loaders: Record<OverviewKey, (p: Period) => Promise<OverviewKpi[] | null>>
   marketing: marketingKpis,
   vendor: (p) => feed(process.env.VENDOR_URL, process.env.INTEGRATION_API_TOKEN, 'vendor', p),
   driver: (p) => feed(process.env.RC_URL, process.env.RC_INTEGRATION_TOKEN, 'driver', p),
-  store: (p) => feed(process.env.WALKTRACK_URL ?? 'https://walktrack.hemparshwa.com', process.env.INTEGRATION_API_TOKEN, 'store', p),
+  store: (p) => feed(process.env.WALKTRACK_URL ?? 'https://hemparshwa.com/deepambyananta/storeperformance', process.env.INTEGRATION_API_TOKEN, 'store', p),
   cash: (p) => feed(process.env.HEMPARSHWA_URL, process.env.HEMPARSHWA_INTEGRATION_TOKEN, 'cash', p),
 };
 
