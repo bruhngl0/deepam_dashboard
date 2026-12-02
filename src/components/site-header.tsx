@@ -12,7 +12,7 @@ import { BrandLink } from '@/components/brand-link';
 import { Suspense } from 'react';
 import { NavTabs } from '@/components/nav-tabs';
 import { HEADER_TABS_SLOT } from '@/components/header-slot';
-import { ThemeToggle } from '@/components/theme-toggle';
+import { OsAccount } from '@/components/os-account';
 
 export function SiteHeader() {
   return (
@@ -35,7 +35,8 @@ export function SiteHeader() {
         <div id={HEADER_TABS_SLOT} className="flex min-w-0 flex-1 items-center" />
 
         <div className="ml-auto flex shrink-0 items-center gap-3">
-          <ThemeToggle />
+          {/* Hemparshwa OS (same host, site root): its Chat and profile menu, theme inside the menu, as in the OS header. */}
+          <OsAccount os="" />
         </div>
       </div>
     </header>
