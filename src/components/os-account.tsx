@@ -7,8 +7,8 @@ import { useEffect, useRef, useState } from "react";
  * copied into CRM, Vendor Intelligence, RC Dashboard and WalkTrack; keep the copies identical.
  *
  * The browser asks the OS (GET <os>/api/me, with the OS cookie) who is signed in: the menu shows that name and Chat
- * shows the unread count. Signed out, or on an address the OS cookie doesn't reach (App Runner), the buttons still
- * lead to the OS, which asks for sign-in. Styles are self-contained (hos-acct-*), so the apps' different CSS doesn't matter.
+ * shows the unread count. os = "" on hemparshwa.com, where the OS is the site root of the same host. Signed out, the
+ * buttons still lead to the OS, which asks for sign-in. Styles are self-contained (hos-acct-*), so the apps' different CSS doesn't matter.
  */
 
 type Me = { signedIn: false } | { signedIn: true; name: string; unread: number; deskOnly: boolean; admin: boolean };
@@ -101,7 +101,7 @@ export function OsAccount({ os, toggleTheme = defaultToggleTheme }: { os: string
           <div className="hos-acct-group">
             {signedIn && !signedIn.deskOnly && <a href={`${base}/account`} role="menuitem" className="hos-acct-item"><UserIcon />My account</a>}
             {!signedIn && (
-              <a href={`${base}/`} role="menuitem" className="hos-acct-item">
+              <a href={`${base}/signin`} role="menuitem" className="hos-acct-item">
                 <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4H5v16h4M14 8l4 4-4 4M18 12H8" /></svg>Sign in
               </a>
             )}

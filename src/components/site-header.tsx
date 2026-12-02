@@ -13,7 +13,6 @@ import { Suspense } from 'react';
 import { NavTabs } from '@/components/nav-tabs';
 import { HEADER_TABS_SLOT } from '@/components/header-slot';
 import { OsAccount } from '@/components/os-account';
-import { HEMPARSHWA_OS_URL } from '@/lib/salesperson-auth';
 
 export function SiteHeader() {
   return (
@@ -36,8 +35,8 @@ export function SiteHeader() {
         <div id={HEADER_TABS_SLOT} className="flex min-w-0 flex-1 items-center" />
 
         <div className="ml-auto flex shrink-0 items-center gap-3">
-          {/* Hemparshwa OS's Chat and profile menu (theme is in the menu), as in the OS header. */}
-          <OsAccount os={HEMPARSHWA_OS_URL} />
+          {/* Hemparshwa OS (same host, site root): its Chat and profile menu, theme inside the menu, as in the OS header. */}
+          <OsAccount os="" />
         </div>
       </div>
     </header>
