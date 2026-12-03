@@ -10,7 +10,7 @@
  * With everything Visible each function returns its input untouched, so responses stay exactly as before.
  */
 
-import { allVisible, maskEmail, maskName, maskPhone, MASK, type CustomerVis, type Visibility } from '@/lib/fields';
+import { allVisible, maskEmail, maskName, maskPhone, maskPhonesInText, MASK, type CustomerVis, type Visibility } from '@/lib/fields';
 import { phoneShown } from '@/lib/call-link';
 import { isPhoneAlias, phoneAlias } from '@/lib/phone-ref';
 import type { DriverRow } from './driver-views';
@@ -63,7 +63,8 @@ export function visibleCall<T extends CallRow>(call: T, vis: CustomerVis): T {
   if (vis.phone === 'visible' && vis.name === 'visible') return call;
   return {
     ...call,
-    ...(vis.phone !== 'visible' ? { phone: standIn(call.phone, call.leadId) } : {}),
+    // The note is never posted back over the stored one (calls are insert-only), so masking a number in it is safe.
+    ...(vis.phone !== 'visible' ? { phone: standIn(call.phone, call.leadId), note: maskPhonesInText(call.note, vis.phone) } : {}),
     ...(vis.name !== 'visible' ? { name: shownName(call.name, vis.name) } : {}),
   };
 }

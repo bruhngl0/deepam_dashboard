@@ -99,7 +99,17 @@ export function maskName(value: string | null | undefined, vis: Visibility): str
   if (vis === 'visible') return value;
   if (vis === 'hidden') return null;
   const parts = String(value).trim().split(/\s+/).filter(Boolean);
-  return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.` : parts[0] ?? '';
+  const shown = parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.` : parts[0] ?? '';
+  // Some names on record are a phone number ("9876543210", "Ravi 98765 43210"): never show those digits.
+  return shown.replace(/\d[\d\s-]{3,}\d/g, (run) => maskPhone(run, 'masked') ?? '•••••');
+}
+
+// A mobile number typed inside free text ("9876543210 this is her WhatsApp", "+91 98765 43210").
+const PHONE_IN_TEXT = /(?<!\d)(?:\+?91[\s-]?)?[6-9](?:[\s-]?\d){9}(?!\d)/g;
+/** Free text (a note) as shown: any mobile number in it masked (Masked) or blanked (Hidden); itself when Visible. */
+export function maskPhonesInText(value: string, vis: Visibility): string {
+  if (vis === 'visible' || !value) return value;
+  return value.replace(PHONE_IN_TEXT, (run) => (vis === 'hidden' ? '•••' : maskPhone(run.replace(/^\+?91[\s-]?(?=\d)/, ''), 'masked') ?? '•••'));
 }
 
 /** The four customer fields at once. */

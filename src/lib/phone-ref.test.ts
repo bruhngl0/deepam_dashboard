@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isPhoneAlias, nationalDigits, openPhoneRef, phoneAlias, phoneRef } from './phone-ref';
-import { employeeCodeOf, fullPhoneQuery, maskEmail, maskName, maskPhone } from './fields';
+import { employeeCodeOf, fullPhoneQuery, maskEmail, maskName, maskPhone, maskPhonesInText } from './fields';
 
 describe('phone references', () => {
   beforeEach(() => vi.stubEnv('HEMPARSHWA_INTEGRATION_TOKEN', 'k'.repeat(32)));
@@ -41,6 +41,15 @@ describe('customer field masks', () => {
     expect(maskEmail('asha@example.com', 'masked')).toBe('a•••@example.com');
     expect(maskName('Asha Rao Kumar', 'masked')).toBe('Asha K.');
     expect(maskName('Asha', 'hidden')).toBeNull();
+    // A name that is really a phone number never shows the number.
+    expect(maskName('9876543210', 'masked')).toBe('98•••••210');
+    expect(maskName('919876543210', 'masked')).toBe('98•••••210');
+    expect(maskName('Ravi 98765-43210', 'masked')).toBe('Ravi 9.');
+    expect(maskName('Asha', 'masked')).toBe('Asha');
+    expect(maskPhonesInText('9876543210 this is her WhatsApp', 'masked')).toBe('98•••••210 this is her WhatsApp');
+    expect(maskPhonesInText('call +91 98765-43210', 'hidden')).toBe('call •••');
+    expect(maskPhonesInText('bill 4500, invoice 123456789012', 'masked')).toBe('bill 4500, invoice 123456789012');
+    expect(maskPhonesInText('9876543210', 'visible')).toBe('9876543210');
   });
   it('only takes a full number as a phone search', () => {
     expect(fullPhoneQuery('98765 43210')).toBe('9876543210');
