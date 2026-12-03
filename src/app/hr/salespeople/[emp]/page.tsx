@@ -13,7 +13,9 @@ import { billOnlyPhoneLabel } from '@/lib/phone';
 import { formatCurrency, formatCurrencyCompact, formatDate, formatNumber, formatPercent } from '@/lib/format';
 import { button, card, eyebrow, Kpi, KpiGrid, PageHeader, SectionLabel } from '@/components/ui';
 import { BASE_PATH } from '@/lib/base-path';
-import { currentFields, MASK, visibility, type Visibility } from '@/lib/fields';
+import { currentFields, customerVis, maskName, MASK, visibility, type Visibility } from '@/lib/fields';
+import { currentPerformance } from '@/lib/performance-fields';
+import { billPhoneLabel } from '@/lib/customer-fields';
 
 export const dynamic = 'force-dynamic';
 
@@ -57,8 +59,20 @@ export default async function SalespersonPage({ params, searchParams }: { params
   const period = salesPeriod(sp);
   const page = Math.max(1, Number(one(sp.page)) || 1);
   // Profit Margin (OS data visibility): Masked shows ••%, Hidden leaves the margin out.
-  const marginVis = visibility(await currentFields(), 'profitMargin');
+  const fields = await currentFields();
+  const marginVis = visibility(fields, 'profitMargin');
+  // Customer Name and Mobile Number on the bills (OS data visibility; the phone shows only for a bill-only number).
+  const custVis = customerVis(fields);
   const withMargin = marginVis !== 'hidden';
+
+  // CRM Performance (OS data visibility): their own page always shows; anyone else's figures show "Restricted"
+  // (Masked) or are left out (Hidden), and their months and bills are not read at all.
+  const perfVis = (await currentPerformance()).of(who.employee?.employeeCode, emp);
+  if (perfVis !== 'visible') {
+    const [profile, stats] = await Promise.all([salespersonProfile(emp), salespersonStatsFor(emp, period)]);
+    if (!profile || !stats) notFound();
+    return <Restricted vis={perfVis} who={who} profile={profile} back={`/hr/salespeople${query(sp, { page: null })}`} />;
+  }
 
   const [profile, stats, months, bills, bounds] = await Promise.all([
     salespersonProfile(emp), salespersonStatsFor(emp, period), salespersonMonths(emp, period), salespersonBills(emp, period, page), billBounds(),
@@ -184,9 +198,10 @@ export default async function SalespersonPage({ params, searchParams }: { params
                     <td className="tnum whitespace-nowrap px-3 py-2 text-ink-2">{formatDate(b.day)}</td>
                     <td className="whitespace-nowrap px-3 py-2 text-ink-2">{b.voucher?.split('@')[0] ?? '—'}<span className="block text-xs text-ink-muted">{b.storeName}</span></td>
                     <td className="px-3 py-2 text-ink">
-                      {b.personId ? <Link href={`/crm/buyers/${b.personId}`} className="hover:text-accent hover:underline">{b.customerName || 'No name on bill'}</Link> : <span className="text-ink-muted">Staff or store account (not a customer)</span>}
+                      {b.personId ? <Link href={`/crm/buyers/${b.personId}`} className="hover:text-accent hover:underline">{custVis.name === 'visible' ? (b.customerName || 'No name on bill') : custVis.name === 'hidden' ? (b.customerCode || 'Customer') : (maskName(b.customerName, 'masked') || 'No name on bill')}</Link> : <span className="text-ink-muted">Staff or store account (not a customer)</span>}
                       {b.firstBill && b.amount > 0 && <span className="ml-2 rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-accent">New</span>}
-                      {(b.customerCode || billOnlyPhoneLabel(b.customerPhone)) && <span className="block text-xs text-ink-muted">{[b.customerCode, billOnlyPhoneLabel(b.customerPhone)].filter(Boolean).join(' · ')}</span>}
+                      {custVis.phone === 'visible' ? (b.customerCode || billOnlyPhoneLabel(b.customerPhone)) && <span className="block text-xs text-ink-muted">{[b.customerCode, billOnlyPhoneLabel(b.customerPhone)].filter(Boolean).join(' · ')}</span>
+                        : (b.customerCode || billPhoneLabel(b.customerPhone, custVis.phone)) && <span className="block text-xs text-ink-muted">{[b.customerCode, billPhoneLabel(b.customerPhone, custVis.phone)].filter(Boolean).join(' · ')}</span>}
                     </td>
                     <td className="tnum whitespace-nowrap px-3 py-2 text-right text-ink-2">{formatNumber(b.qty)}</td>
                     <td className={`tnum whitespace-nowrap px-3 py-2 text-right font-medium ${b.amount < 0 ? 'text-status-critical' : 'text-ink'}`}>{formatCurrency(b.amount)}</td>
@@ -210,6 +225,36 @@ export default async function SalespersonPage({ params, searchParams }: { params
           </div>
         )}
       </section>
+    </main>
+  );
+}
+
+const RESTRICTED_KPIS = [
+  ['Sales · from the sales sheet', ['Net sales', 'Bills', 'Average bill', 'Discount given', 'Customers']],
+  ['Walk-ins and other activity · from WalkTrack, RC Dashboard and calls', ['Walk-ins served', 'Marked converted', 'Driver visits', 'Calls']],
+] as const;
+
+/** Someone else's page when CRM Performance is not Visible: who they are; their figures "Restricted" (Masked) or left out (Hidden). */
+function Restricted({ vis, who, profile, back }: {
+  vis: Exclude<Visibility, 'visible'>;
+  who: NonNullable<Awaited<ReturnType<typeof resolveSalesperson>>>;
+  profile: NonNullable<Awaited<ReturnType<typeof salespersonProfile>>>;
+  back: string;
+}) {
+  return (
+    <main className="mx-auto w-full max-w-[92rem] space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+      <PageHeader
+        eyebrow={<><Link href={back} className="hover:text-ink">Salespeople</Link> · {who.employee ? <Link href={`/hr/employees/${who.employee.employeeCode}`} className="hover:text-ink">{who.employee.employeeCode}</Link> : 'No employee ID'}</>}
+        title={who.employee?.fullName ?? profile.name}
+        description={profile.storeName ?? profile.storeCode ?? undefined}
+      />
+      {vis === 'masked' && RESTRICTED_KPIS.map(([section, labels]) => (
+        <div key={section} className="space-y-3">
+          <SectionLabel>{section}</SectionLabel>
+          <KpiGrid columns={labels.length === 5 ? 3 : undefined}>{labels.map((l) => <Kpi key={l} label={l} value={MASK.restricted} />)}</KpiGrid>
+        </div>
+      ))}
+      {vis === 'masked' && <p className={`${card} p-4 text-sm text-ink-muted`}>Month by month and bills: {MASK.restricted}</p>}
     </main>
   );
 }

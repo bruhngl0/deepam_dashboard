@@ -5,6 +5,7 @@ import { DRIVER_VIEWS, type DriverDesk as Desk, type DriverRow, type DriverView 
 import { button, card, input, primary } from './marketing-shared';
 import { textButton } from './ui';
 import { withBase } from '@/lib/base-path';
+import { callHref } from '@/lib/call-href';
 
 /**
  * The drivers desk. "marketing": Marketing → Drivers, which can also add drivers; calls are logged as the Marketing
@@ -76,7 +77,10 @@ function DriverCard({ driver, api, onSaved }: { driver: DriverRow; api: string; 
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const wa = `https://wa.me/91${driver.phone.replace(/\D/g, '').slice(-10)}`;
+  // Data visibility: without the number (phoneRef set), Call and WhatsApp go through /api/call, logged per click.
+  const sealed = driver.phoneRef !== undefined;
+  const wa = sealed ? (driver.phoneRef ? callHref(driver.phoneRef, 'whatsapp') : null) : `https://wa.me/91${driver.phone.replace(/\D/g, '').slice(-10)}`;
+  const tel = sealed ? (driver.phoneRef ? callHref(driver.phoneRef) : null) : `tel:+91${driver.phone}`;
 
   async function save() {
     if (!outcome) { setError('Choose how the call went.'); return; }
@@ -92,14 +96,14 @@ function DriverCard({ driver, api, onSaved }: { driver: DriverRow; api: string; 
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
         <h3 className="font-semibold text-ink">{driver.name}</h3>
-        <a href={`tel:+91${driver.phone}`} className="tnum text-sm text-accent">{driver.phone}</a>
+        {tel ? <a href={tel} className="tnum text-sm text-accent">{driver.phone}</a> : <span className="tnum text-sm text-ink-muted">{driver.phone || 'Number hidden'}</span>}
         {driver.last
           ? <p className="mt-1 text-xs text-ink-2">Last call {when(driver.last.calledAt)} by <span className="font-medium">{driver.last.caller}</span> · {driver.last.outcome}{driver.last.note ? ` · ${driver.last.note}` : ''}</p>
           : <p className="mt-1 text-xs text-ink-muted">Not called yet</p>}
       </div>
       <div className="flex flex-wrap gap-2">
-        <a href={`tel:+91${driver.phone}`} className={button}>Call</a>
-        <a href={wa} target="_blank" rel="noreferrer" className={button}>WhatsApp</a>
+        {tel && <a href={tel} className={button}>Call</a>}
+        {wa && <a href={wa} target="_blank" rel="noreferrer" className={button}>WhatsApp</a>}
         <button className={primary} onClick={() => { setLogging(v => !v); setError(''); }}>Log call</button>
       </div>
     </div>

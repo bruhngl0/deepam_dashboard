@@ -1,16 +1,21 @@
 import { DRIVER_VIEWS, driverDesk, isOutcome, logDriverCall, type DriverView } from './driver-desk';
 import { nowLocal } from './local';
+import { allVisible, type CustomerVis } from '@/lib/fields';
+import { visibleDriver } from './visible-dataset';
 
 /* Request handling shared by Marketing's Drivers page (/api/marketing/drivers) and the calling desks (/sales/api/drivers). */
 
-export async function driverDeskResponse(request: Request, caller: string | null) {
+/** `vis`: Marketing's data visibility (the calling desks have none): masked names and numbers, Call through /api/call. */
+export async function driverDeskResponse(request: Request, caller: string | null, vis?: CustomerVis) {
   const params = new URL(request.url).searchParams;
   const page = Number(params.get('page') ?? 0);
   const view = (params.get('view') ?? 'All') as DriverView;
   if (!Number.isSafeInteger(page) || page < 0) return Response.json({ error: 'Invalid page.' }, { status: 400 });
   if (!DRIVER_VIEWS.includes(view)) return Response.json({ error: 'Invalid view.' }, { status: 400 });
   const search = (params.get('search') ?? '').trim().slice(0, 100);
-  return Response.json(await driverDesk({ view, search, page, caller, today: nowLocal().slice(0, 10) }));
+  if (!vis || allVisible(vis)) return Response.json(await driverDesk({ view, search, page, caller, today: nowLocal().slice(0, 10) }));
+  const desk = await driverDesk({ view, search, page, caller, today: nowLocal().slice(0, 10), vis });
+  return Response.json({ ...desk, rows: desk.rows.map((row) => visibleDriver(row, vis)) });
 }
 
 export async function driverCallResponse(request: Request, rawId: string, caller: string) {

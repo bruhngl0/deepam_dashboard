@@ -17,6 +17,9 @@ import { button, card, control, eyebrow, primaryButton } from '@/components/ui';
 import { WhatsAppShare } from '@/components/whatsapp-share';
 import { detailsAction, documentsAction, levelAction, rotateLinkAction, statusAction } from '../actions';
 import { ReferralTable } from '../referral-table';
+import { currentOwed } from '@/lib/partners/outstanding-fields';
+import { currentFields } from '@/lib/fields';
+import { referralsFor } from '@/lib/customer-fields';
 import { Avatar, Bar, Callout, Icon, IconTile, Notices, Panel, PartnerBadge, Stat, td, th, tr } from '../ui';
 
 export const dynamic = 'force-dynamic';
@@ -29,9 +32,11 @@ export default async function PartnerPage({ params, searchParams }: { params: Pr
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const p = await getPartner(decodeURIComponent(id));
   if (!p) notFound();
-  const [referrals, rules, linkBase, dashBase, month, months, levels, statuses, outlook, cats] = await Promise.all([
+  const [owed, referrals, rules, linkBase, dashBase, month, months, levels, statuses, outlook, cats] = await Promise.all([currentOwed(),
     listReferrals({ partnerId: p.id, limit: 1000 }), rulesFor(), partnerLinkBase(), partnerDashboardBase(),
     monthProgress(p.id), partnerMonths(p.id), levelHistory(p.id), statusLog(p.id), reviewOutlook(p.id, p.approvedAt), activeCategoryNames()]);
+  // The referred customers' fields (OS data visibility), masked on the server; the partner's own details are not affected.
+  const shownReferrals = referralsFor(referrals, await currentFields());
   const issued = ISSUED_STATUSES.includes(p.status);
   const levelOf = (n: number) => rules.levels.find((l) => l.level === n) ?? rules.levels[0];
   const current = levelOf(p.level);
@@ -166,8 +171,11 @@ export default async function PartnerPage({ params, searchParams }: { params: Pr
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Stat icon="link" tone="info" label="Referred" value={formatNumber(p.referrals)} caption={`${formatNumber(p.registered)} inside the window · ${formatNumber(p.declined)} not accepted`} />
         <Stat icon="bag" tone="good" label="Purchased" value={formatNumber(p.converted)} caption={`${formatCurrency(p.salesValue)} in bills`} />
-        <Stat icon="receipt" tone="wait" label="To validate" value={formatNumber(p.billsToValidate)} highlight={p.billsToValidate > 0} caption={`≈ ${formatCurrency(p.commissionPending)} at their months' rates${p.toVerify ? ` · ${p.toVerify} referral${p.toVerify === 1 ? '' : 's'} to verify` : ''}`} />
-        <Stat icon="wallet" tone="good" label="Commission" value={formatCurrency(p.commissionValidated + p.commissionPaid)} caption={`${formatCurrency(p.commissionPaid)} paid · ${formatCurrency(p.commissionValidated)} to pay`} />
+        {/* Vendor Outstanding (OS data visibility): commission pending and to pay show ₹ •••• (Masked) or are left out (Hidden). */}
+        <Stat icon="receipt" tone="wait" label="To validate" value={formatNumber(p.billsToValidate)} highlight={p.billsToValidate > 0} caption={[owed.vis === 'hidden' ? null : `≈ ${owed.show(formatCurrency(p.commissionPending))} at their months' rates`, p.toVerify ? `${p.toVerify} referral${p.toVerify === 1 ? '' : 's'} to verify` : null].filter(Boolean).join(' · ') || undefined} />
+        {owed.vis === 'hidden'
+          ? <Stat icon="wallet" tone="good" label="Commission paid" value={formatCurrency(p.commissionPaid)} />
+          : <Stat icon="wallet" tone="good" label="Commission" value={owed.show(formatCurrency(p.commissionValidated + p.commissionPaid))} caption={`${formatCurrency(p.commissionPaid)} paid · ${owed.show(formatCurrency(p.commissionValidated))} to pay`} />}
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -264,7 +272,9 @@ export default async function PartnerPage({ params, searchParams }: { params: Pr
       )}
 
       <h2 className="flex items-center gap-2.5 pt-2 text-base font-semibold tracking-tight text-ink"><IconTile name="link" tone="info" size="sm" />Referrals<span className="tnum inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-inset px-1.5 text-xs font-semibold text-ink-2">{referrals.length}</span></h2>
-      <ReferralTable referrals={referrals} back={self} showPartner={false} empty={p.code ? 'No one has registered on this partner’s link yet.' : 'Referrals start once the partner is approved.'} />
+      {shownReferrals.restricted ? (
+        <ReferralTable referrals={shownReferrals.rows} restricted={shownReferrals.restricted} back={self} showPartner={false} empty={p.code ? 'No one has registered on this partner’s link yet.' : 'Referrals start once the partner is approved.'} />
+      ) : <ReferralTable referrals={referrals} back={self} showPartner={false} empty={p.code ? 'No one has registered on this partner’s link yet.' : 'Referrals start once the partner is approved.'} />}
     </main>
   );
 }

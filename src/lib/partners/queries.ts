@@ -5,6 +5,7 @@ import { db } from '@/db';
 import { ISSUED_STATUSES, normalizePartnerCode, PARTNER_CODE, REQUIRED_DOCUMENTS, type CommissionStatus, type DeclineReason, type PartnerStatus, type ReferralStatus } from './constants';
 import { levelFor, rulesFor, shiftMonth, thisMonthIst, type RuleLevel } from './rules';
 import { rowsOf } from './store';
+import { fullPhoneQuery, type Visibility } from '@/lib/fields';
 
 const num = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
 const numOrNull = (v: unknown) => (v === null || v === undefined ? null : Number(v));
@@ -130,7 +131,9 @@ export type Referral = {
   verifyStatus: 'pending' | 'verified' | null; verifiedBy: string | null; verifyNote: string | null;
 };
 
-export type ReferralFilters = Scope & { status?: string; partnerId?: number; search?: string; limit?: number; toVerify?: boolean };
+export type ReferralFilters = Scope & { status?: string; partnerId?: number; search?: string; limit?: number; toVerify?: boolean;
+  /** Data visibility of the referred customer's Mobile: not Visible, only a full number finds them (exact match). */
+  phoneVis?: Visibility };
 
 export async function listReferrals(f: ReferralFilters = {}): Promise<Referral[]> {
   const where: SQL[] = [sql`true`];
@@ -142,8 +145,9 @@ export async function listReferrals(f: ReferralFilters = {}): Promise<Referral[]
   if (q) {
     const digits = q.replace(/\D/g, '');
     const like = `%${q.toLowerCase()}%`;
+    const full = f.phoneVis && f.phoneVis !== 'visible' ? fullPhoneQuery(q) : undefined;
     where.push(digits.length >= 4
-      ? sql`(r.phone_e164 LIKE ${`%${digits.slice(-10)}%`} OR lower(coalesce(c.customer_code, '')) LIKE ${like} OR lower(coalesce(p.partner_code, '')) LIKE ${like})`
+      ? sql`(${full === undefined ? sql`r.phone_e164 LIKE ${`%${digits.slice(-10)}%`}` : full ? sql`right(r.phone_e164, 10) = ${full}` : sql`FALSE`} OR lower(coalesce(c.customer_code, '')) LIKE ${like} OR lower(coalesce(p.partner_code, '')) LIKE ${like})`
       : sql`(lower(r.full_name) LIKE ${like} OR lower(p.full_name) LIKE ${like} OR lower(coalesce(p.partner_code, '')) LIKE ${like} OR lower(coalesce(c.customer_code, '')) LIKE ${like})`);
   }
   const rows = rowsOf<Record<string, unknown>>(await db.execute(sql`

@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { db } from '@/db';
 import { normalizePhone } from '@/lib/phone';
+import { fullPhoneQuery, type CustomerVis } from '@/lib/fields';
 import { OUTCOMES, type Outcome } from './local';
 import { DRIVER_PAGE_SIZE, type DriverDesk, type DriverView } from './driver-views';
 
@@ -58,12 +59,20 @@ const VIEW_SQL: Record<DriverView, ReturnType<typeof sql>> = {
   'Call back': sql`last.outcome IN ('Callback required', 'Connected / follow-up required', 'No answer')`,
 };
 
-export async function driverDesk({ view = 'All', search = '', page = 0, caller = null as string | null, today }: { view?: DriverView; search?: string; page?: number; caller?: string | null; today: string }): Promise<DriverDesk> {
+/**
+ * `vis` (data visibility): when the number is not Visible only a full number finds a driver (fullPhoneQuery), and when
+ * the name is not Visible it matches only on what is shown (the first name when Masked, nothing when Hidden).
+ */
+export async function driverDesk({ view = 'All', search = '', page = 0, caller = null as string | null, today, vis }: { view?: DriverView; search?: string; page?: number; caller?: string | null; today: string; vis?: CustomerVis }): Promise<DriverDesk> {
   const digits = search.replace(/\D/g, '');
   const term = search.trim().toLowerCase();
+  const full = fullPhoneQuery(search);
+  const nameSql = !vis || vis.name === 'visible' ? sql`lower(d.name) LIKE ${'%' + term + '%'}`
+    : vis.name === 'masked' ? sql`lower(split_part(trim(d.name), ' ', 1)) LIKE ${'%' + term + '%'}` : sql`FALSE`;
   const searchSql = !term ? sql`TRUE`
-    : digits.length >= 3 ? sql`(d.phone LIKE ${'%' + digits + '%'} OR lower(d.name) LIKE ${'%' + term + '%'})`
-    : sql`lower(d.name) LIKE ${'%' + term + '%'}`;
+    : vis && vis.phone !== 'visible' ? (full ? sql`(d.phone = ${`+91${full}`} OR ${nameSql})` : nameSql)
+    : digits.length >= 3 ? sql`(d.phone LIKE ${'%' + digits + '%'} OR ${nameSql})`
+    : nameSql;
   const base = sql`
     FROM driver_contacts d
     LEFT JOIN LATERAL (

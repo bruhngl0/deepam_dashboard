@@ -17,6 +17,7 @@ import { button, primaryButton } from '@/components/ui';
 import { WhatsAppShare } from '@/components/whatsapp-share';
 import { Bar, Empty, Icon, Panel, PanelLink, PartnerHeader, Stat, td, th, tr, Who } from './ui';
 import { withBase } from '@/lib/base-path';
+import { currentOwed } from '@/lib/partners/outstanding-fields';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,7 +30,9 @@ export default async function PartnersOverviewPage({ searchParams }: { searchPar
   const month = (to ?? todayIst()).slice(0, 7);
   const carry = new URLSearchParams(Object.entries({ store: stores ?? '', from: from ?? '', to: to ?? '' }).filter(([, v]) => v)).toString();
   const withScope = (href: string) => (carry ? `${href}${href.includes('?') ? '&' : '?'}${carry}` : href);
-  const [o, rules, base] = await Promise.all([overview({ from, to, stores }), rulesFor(), partnerLinkBase()]);
+  const [o, rules, base, owed] = await Promise.all([overview({ from, to, stores }), rulesFor(), partnerLinkBase(), currentOwed()]);
+  // Vendor Outstanding (OS data visibility): commission still to pay, ₹ •••• (Masked) or left out (Hidden).
+  const toPay = owed.show(formatCurrency(o.validatedUnpaid));
   const applyLink = base;
 
   const maxCat = Math.max(0, ...o.byCategory.map((c) => c.referrals));
@@ -49,7 +52,7 @@ export default async function PartnersOverviewPage({ searchParams }: { searchPar
         <Stat icon="bag" tone="good" label="Purchased" value={formatNumber(o.converted)} href={withScope("/partners/referrals?status=converted")}
           caption={`${formatPercent(o.converted, o.converted + o.expired)} of closed windows · ${formatCurrencyCompact(o.salesValue)} in bills`} />
         <Stat icon="receipt" tone="wait" label="Bills to validate" value={formatNumber(o.toValidate)} href={withScope("/partners/referrals")} caption={`${formatCurrencyCompact(o.toValidateValue)} in bills, matched to referrals`} highlight={o.toValidate > 0} />
-        <Stat icon="wallet" tone="info" label="Validated, not yet paid" value={formatCurrency(o.validatedUnpaid)} href="/partners/payouts" caption="Commission in the payout cycle" />
+        {toPay !== null && <Stat icon="wallet" tone="info" label="Validated, not yet paid" value={toPay} href="/partners/payouts" caption="Commission in the payout cycle" />}
         <Stat icon="rupee" tone="good" label={from || to || stores ? 'Commission paid' : `Paid · ${monthLabel(month)}`} value={formatCurrency(o.paidThisMonth)} href={`/partners/payouts?month=${month}`} caption={from || to || stores ? 'On bills in the period and stores picked' : 'Commission paid on bills so far'} />
         <Stat icon="sliders" tone="quiet" label="Rules" value={`${rules.levels[0].commissionPercent}–${rules.levels[4].commissionPercent}%`} href="/partners/rules" caption={`Whole-month commission by monthly sales · ${rules.terms.referralDays}-day referrals`} />
       </div>

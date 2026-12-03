@@ -52,6 +52,8 @@
 import { db } from '@/db';
 import { sql, type SQL } from 'drizzle-orm';
 import { parseStoreParam } from './dashboard';
+import { phoneSearch } from '@/lib/customer-fields';
+import type { Visibility } from '@/lib/fields';
 
 type Row = Record<string, unknown>;
 
@@ -168,6 +170,8 @@ export interface WorklistFilters {
   includeContacted?: boolean;
   page?: number;
   pageSize?: number;
+  /** Data visibility of Mobile for the search (lib/customer-fields.ts phoneSearch); unset = Visible. */
+  phoneVis?: Visibility;
 }
 
 function paging(filters: WorklistFilters) {
@@ -204,7 +208,7 @@ export async function getReactivationList(
   const conditions: SQL[] = [];
   if (filters.q?.trim()) {
     const term = `%${filters.q.trim()}%`;
-    conditions.push(sql`(s.full_name ILIKE ${term} OR s.phone_national LIKE ${term})`);
+    conditions.push(sql`(s.full_name ILIKE ${term} OR ${phoneSearch(sql.raw('s.phone_national'), filters.q, filters.phoneVis)})`);
   }
   if (filters.minScore) conditions.push(sql`s.score >= ${filters.minScore}`);
   if (!filters.includeContacted) {
@@ -339,7 +343,7 @@ export async function getSecondVisitList(
   const conditions: SQL[] = [];
   if (filters.q?.trim()) {
     const term = `%${filters.q.trim()}%`;
-    conditions.push(sql`(s.full_name ILIKE ${term} OR s.phone_national LIKE ${term})`);
+    conditions.push(sql`(s.full_name ILIKE ${term} OR ${phoneSearch(sql.raw('s.phone_national'), filters.q, filters.phoneVis)})`);
   }
   if (filters.minScore) conditions.push(sql`s.score >= ${filters.minScore}`);
   if (store) conditions.push(sql`s.store_code = ANY(string_to_array(${store}, ','))`);

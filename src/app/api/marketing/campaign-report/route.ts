@@ -4,6 +4,8 @@ import { NextResponse } from 'next/server';
 import { requireApiUser } from '@/lib/auth';
 import { parseSettings } from '@/lib/marketing/campaign-report';
 import { campaignReport, saveCampaignSettings } from '@/lib/marketing/campaign-report-store';
+import { campaignReportFor } from '@/lib/marketing/gross-profit-fields';
+import { requestFields } from '@/lib/fields';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -16,7 +18,8 @@ export async function GET(request: Request) {
   try {
     const report = await campaignReport(name);
     if (!report) return NextResponse.json({ error: 'No leads carry this campaign.' }, { status: 404 });
-    return NextResponse.json(report);
+    // Marketing Gross Profit (OS data visibility): masked or left out on the server.
+    return NextResponse.json(campaignReportFor(report, requestFields(request)));
   } catch (error) {
     console.error('marketing/campaign-report', error);
     return NextResponse.json({ error: 'Could not load this campaign. Try again.' }, { status: 500 });
@@ -34,7 +37,7 @@ export async function PUT(request: Request) {
   try {
     await saveCampaignSettings(name, settings);
     const report = await campaignReport(name);
-    return report ? NextResponse.json(report) : NextResponse.json({ error: 'No leads carry this campaign.' }, { status: 404 });
+    return report ? NextResponse.json(campaignReportFor(report, requestFields(request))) : NextResponse.json({ error: 'No leads carry this campaign.' }, { status: 404 });
   } catch (error) {
     console.error('marketing/campaign-report', error);
     return NextResponse.json({ error: 'Could not save. Try again.' }, { status: 500 });

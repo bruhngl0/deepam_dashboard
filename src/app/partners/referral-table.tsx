@@ -7,8 +7,14 @@ import { formatCurrency, formatDate, formatPhone } from '@/lib/format';
 import { card, control } from '@/components/ui';
 import { rejectCommissionAction, reopenCommissionAction } from './actions';
 import { CommissionBadge, Empty, Icon, ReferralBadge, td, th, tr, Who } from './ui';
+import type { CustomerRestricted, ShownReferral } from '@/lib/customer-fields';
+import { PhoneShown } from '@/components/phone-shown';
 
-export function ReferralTable({ referrals, back, showPartner = true, empty }: { referrals: Referral[]; back: string; showPartner?: boolean; empty: string }) {
+/**
+ * `restricted` (OS data visibility of the referred customer's fields): rows come masked by lib/customer-fields.ts
+ * referralsFor; a phone not Visible shows its mask plus Call, bill amounts read Restricted (Masked) or are left out.
+ */
+export function ReferralTable({ referrals, back, showPartner = true, empty, restricted }: { referrals: (Referral | ShownReferral)[]; back: string; showPartner?: boolean; empty: string; restricted?: CustomerRestricted }) {
   const heads = ['Customer', ...(showPartner ? ['Partner'] : []), 'Visit', 'Registered', 'Status', 'Bills and commission'];
   return (
     <section className={`${card} overflow-hidden`}>
@@ -20,7 +26,9 @@ export function ReferralTable({ referrals, back, showPartner = true, empty }: { 
             {referrals.map((r) => (
               <tr key={r.id} className={tr}>
                 <th scope="row" className={`${td} text-left font-normal`}>
-                  <Who name={r.fullName} sub={`${formatPhone(r.phone)}${r.customerCode ? ` · ${r.customerCode}` : ''}`} href={r.customerCode ? `/crm/buyers/${r.customerCode}` : undefined} />
+                  <Who name={r.fullName} sub={restricted?.phone
+                    ? <><PhoneShown shown={r.phone || null} phoneRef={'phoneRef' in r ? r.phoneRef : null} />{r.customerCode ? ` · ${r.customerCode}` : ''}</>
+                    : `${formatPhone(r.phone)}${r.customerCode ? ` · ${r.customerCode}` : ''}`} href={r.customerCode ? `/crm/buyers/${r.customerCode}` : undefined} />
                 </th>
                 {showPartner && <td className={td}><Link href={`/partners/${r.partnerCode ?? r.partnerId}`} className="text-ink hover:text-accent hover:underline">{r.partnerName}</Link><span className="tnum block text-xs text-ink-muted">{r.partnerCode}</span></td>}
                 <td className={`${td} text-ink-2`}>{r.occasion}<span className="block text-xs text-ink-muted">{[r.storeName, r.appointmentDate && formatDate(r.appointmentDate)].filter(Boolean).join(' · ')}</span></td>
@@ -34,7 +42,9 @@ export function ReferralTable({ referrals, back, showPartner = true, empty }: { 
                       {r.commissions.map((c) => (
                         <li key={c.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-inset/50 px-3 py-2">
                           <span className="tnum inline-flex items-center gap-1 font-medium text-ink"><Icon name="receipt" className="size-3.5 text-ink-muted" />{c.voucherNo}</span>
-                          <span className="tnum text-ink-2">{formatDate(c.billedAt)} · {formatCurrency(c.billAmount)}{c.net !== c.billAmount ? ` (${formatCurrency(c.net)} before GST, less returns)` : ''}{c.storeName ? ` · ${c.storeName}` : ''}</span>
+                          {restricted?.history ? (
+                            <span className="tnum text-ink-2">{[formatDate(c.billedAt), restricted.history === 'masked' ? 'Restricted' : null, c.storeName].filter(Boolean).join(' · ')}</span>
+                          ) : <span className="tnum text-ink-2">{formatDate(c.billedAt)} · {formatCurrency(c.billAmount)}{c.net !== c.billAmount ? ` (${formatCurrency(c.net)} before GST, less returns)` : ''}{c.storeName ? ` · ${c.storeName}` : ''}</span>}
                           <CommissionBadge status={c.status} />
                           {c.amount !== null && <span className="tnum font-semibold text-ink">{formatCurrency(c.amount)} <span className="text-xs text-ink-muted">({c.percent}%{c.payoutMonth ? `, ${monthLabel(c.payoutMonth)}` : ''})</span></span>}
                           {c.estimate !== null && <span className="tnum text-xs text-ink-muted">≈ {formatCurrency(c.estimate)} at the month&rsquo;s rate so far</span>}

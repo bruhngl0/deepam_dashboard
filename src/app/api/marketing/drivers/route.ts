@@ -1,6 +1,7 @@
 import { requireApiUser } from '@/lib/auth';
 import { addDrivers, parseDriverLines } from '@/lib/marketing/driver-desk';
 import { driverDeskResponse } from '@/lib/marketing/driver-routes';
+import { customerVis, requestFields } from '@/lib/fields';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -8,7 +9,7 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: Request) {
   const auth = await requireApiUser();
   if (auth instanceof Response) return auth;
-  return driverDeskResponse(request, null);
+  return driverDeskResponse(request, null, customerVis(requestFields(request)));
 }
 
 /** Adds drivers from pasted "Name - number" lines. */

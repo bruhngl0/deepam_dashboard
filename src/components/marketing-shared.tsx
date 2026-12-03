@@ -10,6 +10,42 @@ export const primary = primaryButton;
 export const input = `w-full ${control}`;
 export const card = `${uiCard} p-5`;
 export const money = (n: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(n);
+
+// ── Data visibility (phase D2b; server side in lib/marketing/visible-dataset.ts) ──
+// For someone who may not see every customer field, each lead carries `vis`, and when the number is not Visible its
+// `phone` is a stand-in ("ref:…") with the masked number in phoneShown and a sealed reference in phoneRef. Nothing
+// here changes for everyone else: without those keys every helper gives exactly what the screens showed before.
+type Vis = 'visible' | 'masked' | 'hidden';
+export type DataVis = { name: Vis; phone: Vis; email: Vis; history: Vis };
+/** This person's customer-field visibility, from the leads they were sent (undefined: everything Visible). */
+export const datasetVis = (data: Dataset | null | undefined): DataVis | undefined => data?.leads.find(lead => lead.vis)?.vis;
+/** The number to show for a lead: itself, or its masked number (nothing when Hidden). */
+export const leadPhone = (lead: Pick<Lead, 'phone' | 'phoneShown'>) => lead.phoneShown !== undefined ? lead.phoneShown ?? '' : lead.phone;
+/** An amount of purchase history as shown: the amount, ₹ •••• (Masked) or a dash (Hidden). Same masks as lib/fields MASK. */
+export const moneyShown = (n: number, history: Vis | undefined) => !history || history === 'visible' ? money(n) : history === 'masked' ? '₹ ••••' : '—';
+/** The national number a search is for, when it is a full Indian mobile number (lib/fields fullPhoneQuery). */
+export function fullNumber(query: string): string | null {
+  const digits = query.replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '');
+  return /^[6-9]\d{9}$/.test(digits) ? digits : null;
+}
+/**
+ * Phone search when numbers are not shown: the lists hold stand-ins, so a full number is looked up on the server
+ * (/api/marketing/find-phone) and the matching lead ids come back. null: not such a search, filter as usual.
+ */
+export function usePhoneMatches(search: string, masked: boolean): Set<string> | null {
+  const full = masked ? fullNumber(search) : null;
+  const [found, setFound] = useState<{ q: string; ids: Set<string> } | null>(null);
+  useEffect(() => {
+    if (!full) return;
+    let live = true;
+    fetch(`${BASE_PATH}/api/marketing/find-phone?q=${full}`, { cache: 'no-store' })
+      .then(r => r.ok ? r.json() as Promise<{ leads: string[] }> : { leads: [] })
+      .then(body => { if (live) setFound({ q: full, ids: new Set(body.leads) }); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [full]);
+  return full ? (found?.q === full ? found.ids : new Set()) : null;
+}
 export const dateLabel = (s: string) => s ? s.replace('T', ' ').slice(0, 16) : 'Not recorded';
 export const dayMonthYearLabel = (s: string) => {
   const [year, month, day] = s.slice(0, 10).split('-');

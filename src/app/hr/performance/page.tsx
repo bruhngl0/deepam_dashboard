@@ -13,6 +13,8 @@ import { monthToDate, pickRange, pickStores, rangeLabel } from '@/lib/module-fil
 import { storeMatches } from '@/lib/store-filter';
 import { formatCurrency, formatCurrencyCompact, formatNumber, formatPercent } from '@/lib/format';
 import { button, card, eyebrow, PageHeader, SectionLabel } from '@/components/ui';
+import { MASK } from '@/lib/fields';
+import { currentPerformance, keepsColumns } from '@/lib/performance-fields';
 
 export const dynamic = 'force-dynamic';
 
@@ -44,7 +46,7 @@ export default async function PerformancePage({ searchParams }: { searchParams: 
     !needle || e.fullName.toUpperCase().includes(needle) || e.employeeCode.toUpperCase().includes(needle) || (e.designation ?? '').toUpperCase().includes(needle);
   const carry = `from=${range.from}&to=${to}${stores ? `&store=${stores}` : ''}`;
 
-  const [employees, stats] = await Promise.all([listEmployees(), salespersonStats({ from: range.from, to, store: stores }).catch(() => null)]);
+  const [employees, stats, perf] = await Promise.all([listEmployees(), salespersonStats({ from: range.from, to, store: stores }).catch(() => null), currentPerformance()]);
   const byKey = new Map((stats ?? []).map((s) => [s.empCode, s]));
   const onPayroll = employees.filter((e) => (e.status === 'Active' || e.status === 'On leave') && storeMatches(stores, e.storeCode) && found(e));
   const departments = [...new Set([...Object.keys(DEPARTMENT_KPIS), ...onPayroll.map((e) => e.department).filter((d): d is string => !!d)])]
@@ -64,8 +66,10 @@ export default async function PerformancePage({ searchParams }: { searchParams: 
 
 
       {departments.map((d) => {
-        const kpis = kpisFor(d);
         const people = onPayroll.filter((e) => e.department === d);
+        // CRM Performance (OS data visibility): their own row always shows; anyone else's figures show "Restricted"
+        // (Masked) or are left out (Hidden), and a column no row may show is dropped.
+        const kpis = keepsColumns(perf, people.map((e) => ({ ids: [e.employeeCode, e.salespersonKey] }))) ? kpisFor(d) : kpisFor(d).filter((k) => !k.live);
         // While searching, only the departments with someone matching.
         if (!people.length && (needle || !kpis.length)) return null;
         return (
@@ -81,13 +85,15 @@ export default async function PerformancePage({ searchParams }: { searchParams: 
                   <tbody>
                     {people.map((e) => {
                       const s = e.salespersonKey ? byKey.get(e.salespersonKey) : undefined;
+                      const vis = perf.of(e.employeeCode, e.salespersonKey);
+                      const value = (k: Kpi) => (vis === 'visible' || !k.live ? liveValue(k, s) : vis === 'masked' ? MASK.restricted : '');
                       return (
                         <tr key={e.employeeCode} className="border-t border-grid hover:bg-inset/50">
                           <th scope="row" className="px-3 py-2 text-left font-medium text-ink">
                             <Link href={e.salespersonKey ? `/hr/salespeople/${e.employeeCode}?${carry}` : `/hr/employees/${e.employeeCode}`} className="hover:text-accent hover:underline">{e.fullName}</Link>
                             <span className="block text-xs font-normal text-ink-muted">{e.employeeCode}{e.designation ? ` · ${e.designation}` : ''}</span>
                           </th>
-                          {kpis.map((k) => <td key={k.name} className="tnum whitespace-nowrap px-3 py-2 text-right text-ink-2">{liveValue(k, s)}</td>)}
+                          {kpis.map((k) => <td key={k.name} className="tnum whitespace-nowrap px-3 py-2 text-right text-ink-2">{value(k)}</td>)}
                         </tr>
                       );
                     })}

@@ -13,6 +13,7 @@ import { button, card, eyebrow, Kpi, KpiGrid, PageHeader } from '@/components/ui
 import { employeesBySalesperson, salespersonSlug } from '@/lib/hr/employees';
 import { BASE_PATH } from '@/lib/base-path';
 import { currentFields, MASK, visibility } from '@/lib/fields';
+import { currentPerformance, keepsColumns } from '@/lib/performance-fields';
 
 export const dynamic = 'force-dynamic';
 
@@ -66,8 +67,14 @@ export default async function SalespeoplePage({ searchParams }: { searchParams: 
   const [rows, uncredited, coverage, bounds, asOf, ids] = await Promise.all([salespersonStats(period), uncreditedBills(period), billCoverage(period), billBounds(), analyticsAsOf(), employeesBySalesperson()]);
   // Shown by the employee they are (Employee ID and HR name) where HR's list has them.
   const list = (rows ?? []).map((r) => ({ ...r, name: ids.get(r.empCode)?.fullName ?? r.name }));
-  const sortKey = (marginVis === 'visible' || one(sp.sort) !== 'margin') && (columns.some((c) => c.key === one(sp.sort)) || one(sp.sort) === 'name') ? one(sp.sort)! : 'net';
-  const dir = one(sp.dir) === 'asc' ? 1 : -1;
+  // CRM Performance (OS data visibility): their own row always shows; everyone else's figures show "Restricted"
+  // (Masked) or are left out (Hidden), and the list is in name order, never ranked by them.
+  const perf = await currentPerformance();
+  const limited = perf.vis !== 'visible';
+  const rowVis = (r: SalespersonStats) => perf.of(ids.get(r.empCode)?.employeeCode, r.empCode);
+  const shownColumns = keepsColumns(perf, list.map((r) => ({ ids: [ids.get(r.empCode)?.employeeCode, r.empCode] }))) ? columns : [];
+  const sortKey = limited ? 'name' : (marginVis === 'visible' || one(sp.sort) !== 'margin') && (columns.some((c) => c.key === one(sp.sort)) || one(sp.sort) === 'name') ? one(sp.sort)! : 'net';
+  const dir = one(sp.dir) === 'asc' || (limited && one(sp.sort) !== 'name') ? 1 : -1;
   const col = columns.find((c) => c.key === sortKey);
   const sorted = [...list].sort((a, b) => {
     if (sortKey === 'name') return dir * a.name.localeCompare(b.name);
@@ -140,7 +147,7 @@ export default async function SalespeoplePage({ searchParams }: { searchParams: 
               <tr className="text-[11px] font-bold uppercase tracking-[0.09em] text-ink-muted">
                 {sortLink('name', 'Salesperson', 'left')}
                 <th scope="col" className="px-3 py-3 text-left font-bold">Store</th>
-                {columns.map((c) => (marginVis === 'masked' && c.key === 'margin'
+                {shownColumns.map((c) => (limited || (marginVis === 'masked' && c.key === 'margin')
                   ? <th key={c.key} scope="col" className="whitespace-nowrap px-3 py-3 text-right font-bold">{c.label}</th>
                   : sortLink(c.key, c.label, 'right')))}
               </tr>
@@ -153,10 +160,10 @@ export default async function SalespeoplePage({ searchParams }: { searchParams: 
                     <span className="block text-xs font-normal text-ink-muted">{ids.get(r.empCode)?.employeeCode ?? 'No employee ID'}</span>
                   </th>
                   <td className="whitespace-nowrap px-3 py-2 text-left text-ink-2">{r.storeName ?? r.storeCode ?? '—'}</td>
-                  {columns.map((c) => <td key={c.key} className="tnum whitespace-nowrap px-3 py-2 text-right text-ink-2">{c.show(r)}</td>)}
+                  {shownColumns.map((c) => { const vis = rowVis(r); return <td key={c.key} className="tnum whitespace-nowrap px-3 py-2 text-right text-ink-2">{vis === 'visible' ? c.show(r) : vis === 'masked' ? MASK.restricted : ''}</td>; })}
                 </tr>
               ))}
-              {!sorted.length && <tr><td colSpan={columns.length + 2} className="px-3 py-8 text-center text-ink-muted">No salesperson activity in this period.</td></tr>}
+              {!sorted.length && <tr><td colSpan={shownColumns.length + 2} className="px-3 py-8 text-center text-ink-muted">No salesperson activity in this period.</td></tr>}
             </tbody>
           </table>
         </div>

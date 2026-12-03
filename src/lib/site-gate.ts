@@ -314,6 +314,13 @@ export async function osGrant(req: NextRequest, cfg: GateConfig): Promise<unknow
   return grant ? grant.a ?? {} : null;
 }
 
+/** Who this request is, from its OS grant (same conditions as osGrant): the OS user id, or null when not limited. */
+export async function osSubject(req: NextRequest, cfg: GateConfig): Promise<string | null> {
+  if ((await osGrant(req, cfg)) === null) return null;
+  const sub = (await osGrantCookie(req))?.sub;
+  return typeof sub === 'string' && sub ? sub : null;
+}
+
 /** This request's data visibility from its OS grant (same conditions as osGrant): {} when not limited or no rules. */
 export async function osFields(req: NextRequest, cfg: GateConfig): Promise<OsFields> {
   if ((await osGrant(req, cfg)) === null) return {};
@@ -488,7 +495,7 @@ async function osAnswer(token: string, app: string): Promise<OsAnswer> {
  * a page is sent back to itself so they apply, an API request goes on with them (`next`, given the person's `access`
  * when they are limited by it, as osGrant would). Null: no grant for this path.
  */
-async function osSignIn(req: NextRequest, cfg: GateConfig, need: GateModule | 'any', next: (grant: unknown | null, fields: OsFields) => NextResponse): Promise<NextResponse | null> {
+async function osSignIn(req: NextRequest, cfg: GateConfig, need: GateModule | 'any', next: (grant: unknown | null, fields: OsFields, sub: string | null) => NextResponse): Promise<NextResponse | null> {
   const token = req.cookies.get(OS_SESSION_COOKIE)?.value;
   if (!cfg.osApp || !token) return null;
   const answer = await osAnswer(token, cfg.osApp);
@@ -497,6 +504,7 @@ async function osSignIn(req: NextRequest, cfg: GateConfig, need: GateModule | 'a
   let cookies: GateCookie[];
   let grant: unknown | null = null;
   let fields: OsFields = {};
+  let sub: string | null = null;
   if (answer.admin && ssoSecret()) {
     cookies = await adminCookies(cfg, { sub: answer.sub, name: answer.name, role: 'admin', exp: 0 }, OS_GRANT_SECONDS);
   } else {
@@ -520,13 +528,14 @@ async function osSignIn(req: NextRequest, cfg: GateConfig, need: GateModule | 'a
       cookies.push({ name: OS_GRANT_COOKIE, value: await osSigned({ g, sub: answer.sub, exp, a: answer.access, ...f }), maxAge: OS_GRANT_SECONDS });
       grant = answer.access;
       fields = answer.fields;
+      sub = answer.sub || null;
     } else {
       cookies = await moduleCookies(cfg, mods, answer.logins, OS_GRANT_SECONDS);
       if (answer.admin) cookies.push(...capped((await cfg.adminCookies?.()) ?? [], OS_GRANT_SECONDS));
     }
   }
   const { pathname, search } = req.nextUrl;
-  if (pathname.startsWith('/api/')) return withCookies(cfg, next(grant, fields), cookies);
+  if (pathname.startsWith('/api/')) return withCookies(cfg, next(grant, fields, sub), cookies);
   return withCookies(cfg, redirect(req, cfg, pathname + search), cookies);
 }
 
@@ -546,7 +555,7 @@ export async function gateAccess(req: NextRequest, cfg: GateConfig): Promise<str
 export async function siteGate(
   req: NextRequest,
   cfg: GateConfig,
-  opts: { next?: (grant: unknown | null, fields: OsFields) => NextResponse; os?: boolean } = {},
+  opts: { next?: (grant: unknown | null, fields: OsFields, sub: string | null) => NextResponse; os?: boolean } = {},
 ): Promise<NextResponse | null> {
   const { pathname, search } = req.nextUrl;
   if (pathname === ADMIN_PASS_PATH && req.method === 'GET') return adminSignIn(req, cfg);

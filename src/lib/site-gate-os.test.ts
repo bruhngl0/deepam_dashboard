@@ -179,7 +179,7 @@ describe('one sign-in from the OS session', () => {
       osSays(limitedAnswer);
       const next = vi.fn(() => NextResponse.next());
       const res = (await siteGate(request('/api/x', 'hos-session=tok-l3'), cfg, { next }))!;
-      expect(next).toHaveBeenCalledWith(access, {});
+      expect(next).toHaveBeenCalledWith(access, {}, 'DBYA0050');
       expect(names(res)).toContain('gate_os');
     });
 
@@ -212,7 +212,7 @@ describe('one sign-in from the OS session', () => {
       const apiNext = vi.fn(() => NextResponse.next());
       osSays({ ...limitedAnswer, fields: { salary: 'hidden' } });
       await siteGate(request('/api/x', 'hos-session=tok-f2'), cfg, { next: apiNext });
-      expect(apiNext).toHaveBeenCalledWith(access, { salary: 'hidden' });
+      expect(apiNext).toHaveBeenCalledWith(access, { salary: 'hidden' }, 'DBYA0050');
 
       // No rules: the access cookie is exactly what it was before (no `f`).
       osSays({ ...limitedAnswer, fields: { salary: 'visible' } });

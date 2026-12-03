@@ -27,6 +27,8 @@ import { useRouter } from 'next/navigation';
 import { formatNumber, formatPhone, formatDate, orNotProvided, REMARK_LABEL } from '@/lib/format';
 import type { ListKind, ScoreComponent } from '@/lib/queries/worklist';
 import { BASE_PATH } from '@/lib/base-path';
+import type { CustomerRestricted } from '@/lib/customer-fields';
+import { PhoneShown } from '@/components/phone-shown';
 
 /** The outcomes worth one tap. `pending`/`other` live in the dropdown, not here. */
 const QUICK: { value: string; label: string; tone: string }[] = [
@@ -51,10 +53,15 @@ export interface WorklistItem {
   meta: string;
   /** Not loggable by this person (set by the page from their OS access). */
   readOnly?: boolean;
+  /** Sealed Call reference when Mobile is not Visible (phoneE164 is then the masked number, or empty). */
+  phoneRef?: string | null;
 }
 
-/** `readOnly`: the person may view this customer but not log calls for them (their OS access, lib/access.ts). */
-export function WorklistRow({ item, listKind, readOnly = false }: { item: WorklistItem; listKind: ListKind; readOnly?: boolean }) {
+/**
+ * `readOnly`: the person may view this customer but not log calls for them (their OS access, lib/access.ts).
+ * `restricted`: customer fields not Visible to them (OS data visibility); the page masked `item` already.
+ */
+export function WorklistRow({ item, listKind, readOnly = false, restricted }: { item: WorklistItem; listKind: ListKind; readOnly?: boolean; restricted?: CustomerRestricted }) {
   const router = useRouter();
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState<string | null>(null);
@@ -100,9 +107,13 @@ export function WorklistRow({ item, listKind, readOnly = false }: { item: Workli
               href={`${BASE_PATH}/crm/buyers/${item.customerId}`}
               className="font-medium text-ink underline-offset-2 hover:text-accent hover:underline"
             >
-              {orNotProvided(item.fullName)}
+              {restricted?.name === 'hidden' ? 'Customer' : orNotProvided(item.fullName)}
             </a>
-            <span className="tnum text-sm text-ink-2">{formatPhone(item.phoneE164)}</span>
+            {restricted?.phone ? (
+              <PhoneShown className="tnum text-sm text-ink-2" shown={item.phoneE164 || null} phoneRef={item.phoneRef} />
+            ) : (
+              <span className="tnum text-sm text-ink-2">{formatPhone(item.phoneE164)}</span>
+            )}
             {item.contactCount > 0 && (
               <span className="rounded-full border border-dashed border-current/30 px-2 py-0.5 text-xs text-ink-muted">
                 Contacted {formatNumber(item.contactCount)}×
@@ -126,7 +137,7 @@ export function WorklistRow({ item, listKind, readOnly = false }: { item: Workli
             {item.components.map((c) => (
               <p key={c.label} className="tnum text-xs text-ink-muted">
                 {c.label} <span className="text-ink-2">{c.points.toFixed(0)}</span>
-                <span className="text-ink-muted/70"> · {c.detail}</span>
+                {c.detail && <span className="text-ink-muted/70"> · {c.detail}</span>}
               </p>
             ))}
           </div>

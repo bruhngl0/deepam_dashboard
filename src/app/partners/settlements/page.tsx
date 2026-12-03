@@ -15,6 +15,7 @@ import { rulesFor, shiftMonth, thisMonthIst } from '@/lib/partners/rules';
 import { formatCurrency, formatNumber } from '@/lib/format';
 import { Callout, Empty, Icon, Notices, Panel, PartnerHeader, Stat, td, th, tr, Who } from '../ui';
 import { SettlementBadge } from './status';
+import { currentOwed } from '@/lib/partners/outstanding-fields';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,7 +26,10 @@ export default async function SettlementsPage({ searchParams }: { searchParams: 
   // Statements exist for completed months: without a month asked for, last month.
   const month = sp.month || sp.from || sp.to ? pickMonth(sp) : shiftMonth(thisMonthIst(), -1);
   const [{ v: from }] = rowsOf<{ v: string }>(await db.execute(sql`SELECT COALESCE((SELECT value #>> '{}' FROM settings WHERE key = 'partner_settlements_from'), '2026-11') AS v`));
-  const [lines, entities, rules] = await Promise.all([settlements(month), entityReport(month), rulesFor(month)]);
+  const [lines, entities, rules, owed] = await Promise.all([settlements(month), entityReport(month), rulesFor(month), currentOwed()]);
+  // Vendor Outstanding (OS data visibility): net payable, balances and the amounts waiting show ₹ •••• (Masked) or are
+  // left out (Hidden).
+  const hideOwed = owed.vis === 'hidden';
   const open = month >= thisMonthIst();
   const sum = (f: (l: (typeof lines)[number]) => number) => lines.reduce((s, l) => s + f(l), 0);
   const outstanding = sum((l) => (['approved', 'partially_paid', 'on_hold'].includes(l.status) ? l.net - l.paid : 0));
@@ -41,19 +45,19 @@ export default async function SettlementsPage({ searchParams }: { searchParams: 
       {open && <Callout tone="info" title={`${monthLabel(month)} has not ended`}>Statements are created on the 1st of next month. Partners see this month as an estimate on their dashboards.</Callout>}
 
       <div className="grid gap-3 sm:grid-cols-4">
-        <Stat icon="clock" tone="wait" label="To verify" value={formatNumber(lines.filter((l) => l.status === 'pending_verification').length)} caption={formatCurrency(sum((l) => (l.status === 'pending_verification' ? l.net : 0)))} />
-        <Stat icon="check" tone="info" label="To approve" value={formatNumber(lines.filter((l) => l.status === 'pending_approval').length)} caption={formatCurrency(sum((l) => (l.status === 'pending_approval' ? l.net : 0)))} />
-        <Stat icon="wallet" tone="wait" label="Approved, unpaid" value={formatCurrency(outstanding)} highlight={outstanding > 0} caption={`${formatNumber(lines.filter((l) => ['approved', 'partially_paid'].includes(l.status)).length)} statements`} />
+        <Stat icon="clock" tone="wait" label="To verify" value={formatNumber(lines.filter((l) => l.status === 'pending_verification').length)} caption={owed.show(formatCurrency(sum((l) => (l.status === 'pending_verification' ? l.net : 0)))) ?? undefined} />
+        <Stat icon="check" tone="info" label="To approve" value={formatNumber(lines.filter((l) => l.status === 'pending_approval').length)} caption={owed.show(formatCurrency(sum((l) => (l.status === 'pending_approval' ? l.net : 0)))) ?? undefined} />
+        {!hideOwed && <Stat icon="wallet" tone="wait" label="Approved, unpaid" value={owed.show(formatCurrency(outstanding))} highlight={owed.vis === 'visible' && outstanding > 0} caption={`${formatNumber(lines.filter((l) => ['approved', 'partially_paid'].includes(l.status)).length)} statements`} />}
         <Stat icon="rupee" tone="good" label="Paid" value={formatCurrency(sum((l) => l.paid))} caption={`TDS ${formatCurrency(sum((l) => (l.status === 'pending_verification' ? 0 : l.tds)))}`} />
       </div>
 
       <Panel title="Statements" icon="receipt" count={lines.length} flush>
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-sm" style={{ minWidth: '72rem' }}>
-            <thead><tr>{['Partner', 'Status', 'Eligible sales', 'Commission', 'Bonus', 'Collab & incentives', 'Opening & adjustments', 'TDS', 'Net payable', 'Paid'].map((h, i) =>
+            <thead><tr>{['Partner', 'Status', 'Eligible sales', 'Commission', 'Bonus', 'Collab & incentives', ...(hideOwed ? [] : ['Opening & adjustments']), 'TDS', ...(hideOwed ? [] : ['Net payable']), 'Paid'].map((h, i) =>
               <th key={h} scope="col" className={`${th} ${i >= 2 ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr></thead>
             <tbody>
-              {lines.length === 0 && <tr><td colSpan={10}><Empty icon="wallet">No statements for {monthLabel(month)}.</Empty></td></tr>}
+              {lines.length === 0 && <tr><td colSpan={hideOwed ? 8 : 10}><Empty icon="wallet">No statements for {monthLabel(month)}.</Empty></td></tr>}
               {lines.map((l) => (
                 <tr key={l.id} className={tr}>
                   <th scope="row" className={`${td} text-left font-normal`}><Who name={l.partnerName} sub={l.partnerCode ?? ''} href={`/partners/settlements/${l.id}`} /></th>
@@ -62,9 +66,9 @@ export default async function SettlementsPage({ searchParams }: { searchParams: 
                   <td className={`tnum ${td} text-right`}>{formatCurrency(l.standard + l.campaign)}{l.campaign > 0 && <span className="block text-xs text-ink-muted">{formatCurrency(l.campaign)} campaign</span>}</td>
                   <td className={`tnum ${td} text-right`}>{l.bonus ? formatCurrency(l.bonus) : '—'}</td>
                   <td className={`tnum ${td} text-right`}>{l.collab + l.incentives ? formatCurrency(l.collab + l.incentives) : '—'}</td>
-                  <td className={`tnum ${td} text-right`}>{l.opening || l.adjustments ? formatCurrency(l.opening + l.adjustments) : '—'}</td>
+                  {!hideOwed && <td className={`tnum ${td} text-right`}>{l.opening || l.adjustments ? owed.show(formatCurrency(l.opening + l.adjustments)) : '—'}</td>}
                   <td className={`tnum ${td} text-right`}>{l.tds ? formatCurrency(l.tds) : '—'}</td>
-                  <td className={`tnum ${td} text-right font-medium ${l.net < 0 ? 'text-red-700 dark:text-red-300' : 'text-ink'}`}>{formatCurrency(l.net)}</td>
+                  {!hideOwed && <td className={`tnum ${td} text-right font-medium ${owed.vis === 'visible' && l.net < 0 ? 'text-red-700 dark:text-red-300' : 'text-ink'}`}>{owed.show(formatCurrency(l.net))}</td>}
                   <td className={`tnum ${td} text-right`}>{l.paid ? formatCurrency(l.paid) : '—'}</td>
                 </tr>
               ))}
