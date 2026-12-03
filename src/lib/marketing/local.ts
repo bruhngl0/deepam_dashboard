@@ -1,6 +1,7 @@
 import { campaignGroup } from './campaign-groups';
 import { normalizePhone } from '@/lib/phone';
 import { storeMatches } from '@/lib/store-filter';
+import type { CustomerVis } from '@/lib/fields';
 
 export const SOURCES = ['Meta ads', 'Google ads', 'Website', 'WhatsApp', 'Instagram DM', 'Influencer', 'Events', 'Referral', 'Walkin', 'AdOnMo'] as const;
 export const STORES = ['MG', 'JAYNAGAR', 'Online', 'Exhibition'] as const;
@@ -18,6 +19,12 @@ export type Lead = {
   claimedBy?: string; claimedAt?: string;
   /** Shown only, never stored: CRM's Lead ID (LED-) and, once they are a customer, Customer ID (CUS-). Filled when leads are read. */
   leadCode?: string | null; customerCode?: string | null;
+  /**
+   * Shown only, never stored (data visibility, lib/marketing/visible-dataset.ts): present only for someone who may not
+   * see every customer field. Then `phone` is a stand-in ("ref:…"), phoneShown the masked number (null: hidden) and
+   * phoneRef the sealed reference Call / WhatsApp go through (/api/call).
+   */
+  vis?: CustomerVis; phoneShown?: string | null; phoneRef?: string | null;
   /** Set when the lead was moved to its salesperson by hand: sheet routing then leaves claimedBy alone. */
   claimPinned?: boolean;
   claimGroup?: string; sheetTabs?: string[];
@@ -224,7 +231,7 @@ export function hasLoggedCall(lead: Lead): boolean {
 }
 export type LeadFilters = { from: string; to: string; store: string; source: string; search: string };
 export function filterLeads(leads: Lead[], filters: LeadFilters): Lead[] {
-  return leads.filter(l => storeMatches(filters.store, l.preferredStore) && (!filters.source || l.acquisitions.some(a => a.source === filters.source)) && (!filters.from || (!!l.date && l.date >= filters.from)) && (!filters.to || (!!l.date && l.date <= filters.to)) && `${l.id} ${l.leadCode ?? ''} ${l.customerCode ?? ''} ${l.name} ${l.phone} ${l.email} ${l.acquisitions.map(a => `${a.source} ${a.campaignId}`).join(' ')}`.toLowerCase().includes(filters.search.toLowerCase()));
+  return leads.filter(l => storeMatches(filters.store, l.preferredStore) && (!filters.source || l.acquisitions.some(a => a.source === filters.source)) && (!filters.from || (!!l.date && l.date >= filters.from)) && (!filters.to || (!!l.date && l.date <= filters.to)) && `${l.id} ${l.leadCode ?? ''} ${l.customerCode ?? ''} ${l.name} ${l.phone.startsWith('ref:') ? '' : l.phone} ${l.email} ${l.acquisitions.map(a => `${a.source} ${a.campaignId}`).join(' ')}`.toLowerCase().includes(filters.search.toLowerCase()));
 }
 export function isContacted(lead: Lead): boolean {
   return lead.interactions.some(i => i.type === 'call' && !!i.outcome?.startsWith('Connected'));

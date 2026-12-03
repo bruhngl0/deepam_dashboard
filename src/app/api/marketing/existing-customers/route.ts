@@ -1,5 +1,7 @@
 import { requireApiUser } from '@/lib/auth';
 import { EXHIBITION_LIST_KEY, EXHIBITION_LIST_NAME, ONLINE_LIST_KEY, ONLINE_LIST_NAME } from '@/lib/marketing/existing-customer-import';
+import { allVisible, customerVis, requestFields } from '@/lib/fields';
+import { visibleExistingRow } from '@/lib/marketing/visible-dataset';
 import { EXISTING_CUSTOMER_VIEWS, existingCustomerKpis, existingCustomerPage, existingCustomerStores, type ExistingCustomerView } from '@/lib/marketing/existing-customer-store';
 
 export const runtime = 'nodejs';
@@ -21,7 +23,10 @@ export async function GET(request: Request) {
   const day = (key: string) => (params.get(key) ?? '').trim();
   const filters = { from: day('from'), to: day('to'), store: (params.get('store') ?? '').trim().slice(0, 100) };
   if ([filters.from, filters.to].some(value => value && !DAY.test(value))) return Response.json({ error: 'Invalid date.' }, { status: 400 });
-  const [kpis, list, stores] = await Promise.all([existingCustomerKpis(filters, listKey), existingCustomerPage(view, search, page, filters, listKey), existingCustomerStores(listKey)]);
+  // Data visibility: masked names and numbers, no bill amounts without Purchase History, and phone search by full number only.
+  const vis = customerVis(requestFields(request));
+  const open = allVisible(vis);
+  const [kpis, list, stores] = await Promise.all([existingCustomerKpis(filters, listKey), existingCustomerPage(view, search, page, filters, listKey, open ? undefined : vis), existingCustomerStores(listKey)]);
   return Response.json({
     listKey,
     listName: online ? ONLINE_LIST_NAME : EXHIBITION_LIST_NAME,
@@ -34,6 +39,6 @@ export async function GET(request: Request) {
     filtered: list.filtered,
     page,
     pageSize: list.pageSize,
-    rows: list.rows,
+    rows: open ? list.rows : list.rows.map((row) => visibleExistingRow(row, vis)),
   });
 }
