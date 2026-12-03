@@ -54,3 +54,24 @@ export const MASK = { money: '₹ ••••', percent: '••%', restricted:
 export function shown(vis: Visibility, formatted: string, mask: string = MASK.restricted): string | null {
   return vis === 'visible' ? formatted : vis === 'masked' ? mask : null;
 }
+
+/**
+ * The signed-in OS person (their OS user id, e.g. "U-DBYA0011"), set by the proxy for a request admitted through the
+ * OS grant; any copy the browser sent is removed. Null when not signed in from an OS session that is limited.
+ */
+export const USER_HEADER = 'x-hem-user';
+
+/** This request's OS person (pages, server actions). */
+export async function currentUser(): Promise<string | null> {
+  const { headers } = await import('next/headers');
+  return (await headers()).get(USER_HEADER) || null;
+}
+
+/** A route handler's OS person, from its Request. */
+export const requestUser = (req: Request): string | null => req.headers.get(USER_HEADER) || null;
+
+/** The employee code in an OS user id: "U-DBYA0011" → "DBYA0011"; null when it does not look like one. */
+export function employeeCodeOf(sub: string | null | undefined): string | null {
+  const code = (sub ?? '').trim().replace(/^U-/i, '').toUpperCase();
+  return /^[A-Z][A-Z0-9]{2,19}$/.test(code) ? code : null;
+}

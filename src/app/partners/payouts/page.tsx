@@ -16,6 +16,7 @@ import { button, control, primaryButton } from '@/components/ui';
 import { markPaidAction } from '../actions';
 import { Callout, Empty, Icon, Notices, Panel, PartnerHeader, Stat, td, th, tr, Who } from '../ui';
 import { BASE_PATH } from '@/lib/base-path';
+import { currentOwed } from '@/lib/partners/outstanding-fields';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,7 +30,10 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
   await refreshReferrals();
   const sp = await searchParams;
   const month = pickMonth(sp);
-  const lines = await payouts(month);
+  const [lines, owed] = await Promise.all([payouts(month), currentOwed()]);
+  // Vendor Outstanding (OS data visibility): what is still to pay (To pay, unpaid commission and bonus) shows ₹ ••••
+  // (Masked) or is left out (Hidden).
+  const hideOwed = owed.vis === 'hidden';
   const unpaidBonus = (l: (typeof lines)[number]) => (l.bonusPaid ? 0 : l.bonus);
   const toPay = lines.reduce((s, l) => s + l.validated + unpaidBonus(l), 0), paid = lines.reduce((s, l) => s + l.paid + (l.bonusPaid ? l.bonus : 0), 0);
   const open = month >= thisMonthIst();
@@ -44,7 +48,7 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
 
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <Stat icon="wallet" tone="wait" label="To pay" value={formatCurrency(toPay)} highlight={toPay > 0} caption={`${formatNumber(lines.filter((l) => l.validated + unpaidBonus(l) > 0).length)} partners · commission and bonus`} />
+        {!hideOwed && <Stat icon="wallet" tone="wait" label="To pay" value={owed.show(formatCurrency(toPay))} highlight={owed.vis === 'visible' && toPay > 0} caption={`${formatNumber(lines.filter((l) => l.validated + unpaidBonus(l) > 0).length)} partners · commission and bonus`} />}
         <Stat icon="check" tone="good" label="Paid" value={formatCurrency(paid)} caption={`${formatNumber(lines.filter((l) => l.paid > 0).length)} partners`} />
         <Stat icon="receipt" tone="info" label="Bills in this cycle" value={formatNumber(lines.reduce((s, l) => s + l.bills, 0))} caption={`${formatCurrency(lines.reduce((s, l) => s + l.billValue, 0))} in bills`} />
       </div>
@@ -52,18 +56,18 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
       <Panel title="Partners in this cycle" icon="users" count={lines.length} flush>
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-sm" style={{ minWidth: '64rem' }}>
-            <thead><tr>{['Partner', 'Documents', 'Bills', 'Eligible sales', 'Commission to pay', 'Bonus', 'Paid', 'Payment'].map((h, i) =>
-              <th key={h} scope="col" className={`${th} ${i >= 2 && i <= 6 ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr></thead>
+            <thead><tr>{['Partner', 'Documents', 'Bills', 'Eligible sales', ...(hideOwed ? [] : ['Commission to pay']), 'Bonus', 'Paid', 'Payment'].map((h, i, all) =>
+              <th key={h} scope="col" className={`${th} ${i >= 2 && i <= all.length - 2 ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr></thead>
             <tbody>
-              {lines.length === 0 && <tr><td colSpan={8}><Empty icon="wallet">Nothing validated into {monthLabel(month)}. Validate bills on <Link href="/partners/referrals" className="text-accent hover:underline">Referrals</Link>.</Empty></td></tr>}
+              {lines.length === 0 && <tr><td colSpan={hideOwed ? 7 : 8}><Empty icon="wallet">Nothing validated into {monthLabel(month)}. Validate bills on <Link href="/partners/referrals" className="text-accent hover:underline">Referrals</Link>.</Empty></td></tr>}
               {lines.map((l) => (
                 <tr key={l.partnerId} className={tr}>
                   <th scope="row" className={`${td} text-left font-normal`}><Who name={l.partnerName} sub={`${l.partnerCode ?? ''} · ${formatPhone(l.phone)}`} href={`/partners/${l.partnerCode ?? l.partnerId}`} /></th>
                   <td className={td}>{l.documentsComplete ? <span className="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-300"><Icon name="check" className="size-3.5" />Complete</span> : <Link href={`/partners/${l.partnerCode ?? l.partnerId}`} className="inline-flex items-center gap-1 text-xs text-amber-700 hover:underline dark:text-amber-300"><Icon name="alert" className="size-3.5" />Pending: collect before paying</Link>}</td>
                   <td className={`tnum ${td} text-right`}>{formatNumber(l.bills)}</td>
                   <td className={`tnum ${td} text-right text-ink-2`}>{formatCurrency(l.eligibleSales)}{l.commissionLevel && <span className="block text-xs text-ink-muted">Level {l.commissionLevel} · {l.commissionPercent}%</span>}</td>
-                  <td className={`tnum ${td} text-right font-medium text-ink`}>{l.validated ? formatCurrency(l.validated) : '—'}</td>
-                  <td className={`tnum ${td} text-right ${l.bonusPaid ? 'text-ink-muted' : 'font-medium text-ink'}`}>{l.bonus ? formatCurrency(l.bonus) : '—'}{l.bonus > 0 && l.bonusPaid && <span className="block text-xs">paid</span>}</td>
+                  {!hideOwed && <td className={`tnum ${td} text-right font-medium text-ink`}>{l.validated ? owed.show(formatCurrency(l.validated)) : '—'}</td>}
+                  <td className={`tnum ${td} text-right ${l.bonusPaid ? 'text-ink-muted' : 'font-medium text-ink'}`}>{l.bonus ? (l.bonusPaid ? formatCurrency(l.bonus) : owed.show(formatCurrency(l.bonus))) : '—'}{l.bonus > 0 && l.bonusPaid && <span className="block text-xs">paid</span>}</td>
                   <td className={`tnum ${td} text-right`}>{l.paid || l.bonusPaid ? <>{formatCurrency(l.paid + (l.bonusPaid ? l.bonus : 0))}<span className="block text-xs text-ink-muted">{l.paidAt ? formatDate(l.paidAt) : ''}{l.references.length ? ` · ${l.references.join(', ')}` : ''}</span></> : '—'}</td>
                   <td className={td}>
                     {l.status === 'on_hold' && <span className="text-xs text-amber-700 dark:text-amber-300">On hold: payouts stopped</span>}

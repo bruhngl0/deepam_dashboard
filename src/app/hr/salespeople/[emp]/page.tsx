@@ -14,6 +14,7 @@ import { formatCurrency, formatCurrencyCompact, formatDate, formatNumber, format
 import { button, card, eyebrow, Kpi, KpiGrid, PageHeader, SectionLabel } from '@/components/ui';
 import { BASE_PATH } from '@/lib/base-path';
 import { currentFields, MASK, visibility, type Visibility } from '@/lib/fields';
+import { currentPerformance } from '@/lib/performance-fields';
 
 export const dynamic = 'force-dynamic';
 
@@ -59,6 +60,15 @@ export default async function SalespersonPage({ params, searchParams }: { params
   // Profit Margin (OS data visibility): Masked shows ••%, Hidden leaves the margin out.
   const marginVis = visibility(await currentFields(), 'profitMargin');
   const withMargin = marginVis !== 'hidden';
+
+  // CRM Performance (OS data visibility): their own page always shows; anyone else's figures show "Restricted"
+  // (Masked) or are left out (Hidden), and their months and bills are not read at all.
+  const perfVis = (await currentPerformance()).of(who.employee?.employeeCode, emp);
+  if (perfVis !== 'visible') {
+    const [profile, stats] = await Promise.all([salespersonProfile(emp), salespersonStatsFor(emp, period)]);
+    if (!profile || !stats) notFound();
+    return <Restricted vis={perfVis} who={who} profile={profile} back={`/hr/salespeople${query(sp, { page: null })}`} />;
+  }
 
   const [profile, stats, months, bills, bounds] = await Promise.all([
     salespersonProfile(emp), salespersonStatsFor(emp, period), salespersonMonths(emp, period), salespersonBills(emp, period, page), billBounds(),
@@ -210,6 +220,36 @@ export default async function SalespersonPage({ params, searchParams }: { params
           </div>
         )}
       </section>
+    </main>
+  );
+}
+
+const RESTRICTED_KPIS = [
+  ['Sales · from the sales sheet', ['Net sales', 'Bills', 'Average bill', 'Discount given', 'Customers']],
+  ['Walk-ins and other activity · from WalkTrack, RC Dashboard and calls', ['Walk-ins served', 'Marked converted', 'Driver visits', 'Calls']],
+] as const;
+
+/** Someone else's page when CRM Performance is not Visible: who they are; their figures "Restricted" (Masked) or left out (Hidden). */
+function Restricted({ vis, who, profile, back }: {
+  vis: Exclude<Visibility, 'visible'>;
+  who: NonNullable<Awaited<ReturnType<typeof resolveSalesperson>>>;
+  profile: NonNullable<Awaited<ReturnType<typeof salespersonProfile>>>;
+  back: string;
+}) {
+  return (
+    <main className="mx-auto w-full max-w-[92rem] space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+      <PageHeader
+        eyebrow={<><Link href={back} className="hover:text-ink">Salespeople</Link> · {who.employee ? <Link href={`/hr/employees/${who.employee.employeeCode}`} className="hover:text-ink">{who.employee.employeeCode}</Link> : 'No employee ID'}</>}
+        title={who.employee?.fullName ?? profile.name}
+        description={profile.storeName ?? profile.storeCode ?? undefined}
+      />
+      {vis === 'masked' && RESTRICTED_KPIS.map(([section, labels]) => (
+        <div key={section} className="space-y-3">
+          <SectionLabel>{section}</SectionLabel>
+          <KpiGrid columns={labels.length === 5 ? 3 : undefined}>{labels.map((l) => <Kpi key={l} label={l} value={MASK.restricted} />)}</KpiGrid>
+        </div>
+      ))}
+      {vis === 'masked' && <p className={`${card} p-4 text-sm text-ink-muted`}>Month by month and bills: {MASK.restricted}</p>}
     </main>
   );
 }
