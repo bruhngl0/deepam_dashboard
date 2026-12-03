@@ -68,7 +68,8 @@ export const requestUser = (req: Request): string | null => req.headers.get(USER
 /** The Employee ID in an OS user id ("U-DBYA0011" → "DBYA0011"), or null when it is not one. */
 export function employeeCodeOf(sub: string | null | undefined): string | null {
   const code = String(sub ?? '').trim().toUpperCase().replace(/^U-/, '');
-  return /^[A-Z]{2,6}\d{2,6}$/.test(code) ? code : null;
+  // Loose on purpose: some Employee IDs have no digits (Yug is DBYAYJ).
+  return /^[A-Z][A-Z0-9]{2,19}$/.test(code) ? code : null;
 }
 
 // ── Customer fields (phase D2b): the same masks as Hemparshwa OS (lib/registry maskValue) ──

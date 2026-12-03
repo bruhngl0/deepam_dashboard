@@ -50,7 +50,8 @@ describe('customer field masks', () => {
   });
   it('reads the Employee ID from the OS user id', () => {
     expect(employeeCodeOf('U-DBYA0011')).toBe('DBYA0011');
-    expect(employeeCodeOf('U-YUG')).toBeNull();
+    expect(employeeCodeOf('U-DBYAYJ')).toBe('DBYAYJ');
+    expect(employeeCodeOf('U-')).toBeNull();
     expect(employeeCodeOf(null)).toBeNull();
   });
 });
