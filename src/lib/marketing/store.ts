@@ -8,7 +8,7 @@
  * gets the id back in `conflicts` and reloads.
  */
 
-import { and, asc, count, eq, gt, sql, sum, type SQL } from 'drizzle-orm';
+import { and, asc, count, eq, gt, inArray, sql, sum, type SQL } from 'drizzle-orm';
 import { db } from '@/db';
 import { marketingLeads, marketingSales } from '@/db/schema';
 import type { Dataset, Lead, Sale } from './local';
@@ -127,11 +127,18 @@ export async function leadPage(after: number, limit: number, shownOnly = false) 
   };
 }
 
-/** The lead as stored: without the display-only CRM IDs that leadPage adds. */
+/** The lead as stored: without the display-only CRM IDs that leadPage adds, or the data-visibility display keys. */
 function stored(lead: Lead): Lead {
-  const { leadCode: _lead, customerCode: _customer, ...doc } = lead;
-  void _lead; void _customer;
+  const { leadCode: _lead, customerCode: _customer, vis: _vis, phoneShown: _shown, phoneRef: _ref, ...doc } = lead;
+  void _lead; void _customer; void _vis; void _shown; void _ref;
   return doc;
+}
+
+/** The stored phone and document of these leads, by id (data visibility: a write's real phone, name and email). */
+export async function storedLeads(ids: string[]): Promise<Map<string, { phone: string; doc: Lead }>> {
+  if (!ids.length) return new Map();
+  const rows = await db.select({ id: marketingLeads.id, phone: marketingLeads.phone, doc: marketingLeads.doc }).from(marketingLeads).where(inArray(marketingLeads.id, ids));
+  return new Map(rows.map((r) => [r.id, { phone: r.phone, doc: r.doc as Lead }]));
 }
 
 export async function salePage(after: number, limit: number) {

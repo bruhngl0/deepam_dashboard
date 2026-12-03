@@ -2,7 +2,8 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { storeName, NOT_CONNECTED, NOT_CONNECTED_FOLLOWUP_TIME, nowLocal, OUTCOMES, recordCall, safeProductLink, STORES, uid, type Lead, type Outcome } from '@/lib/marketing/local';
-import { button, card, Field, input, primary } from './marketing-shared';
+import { button, card, Field, input, leadPhone, primary } from './marketing-shared';
+import { callHref } from '@/lib/call-href';
 export function LeadActions({ lead, update, variant = 'full', salespersonName = 'Abishek', salespersonView = false }: { lead: Lead; update: (lead: Lead) => boolean; variant?: 'full' | 'call-only'; salespersonName?: string; salespersonView?: boolean }) {
   const [mode, setMode] = useState<'call' | 'note' | 'followup' | 'visit' | null>(null);
   const [callLogged, setCallLogged] = useState(lead.interactions.some(i => i.type === 'call'));
@@ -10,13 +11,20 @@ export function LeadActions({ lead, update, variant = 'full', salespersonName = 
   const [followupChoice, setFollowupChoice] = useState('');
   const [error, setError] = useState('');
   function start(next: typeof mode) { setMode(next); setError(''); setCreateFollowup(false); setFollowupChoice(''); }
-  const whatsapp = `https://wa.me/${lead.phone.replace(/\D/g, '')}${safeProductLink(lead.productLink) ? `?text=${encodeURIComponent(`Hello ${lead.name}, here is the ${lead.product || 'product'} you asked about: ${lead.productLink}`)}` : ''}`;
+  // Data visibility: without the number (phoneRef set), Call and WhatsApp go through /api/call, which opens the sealed
+  // reference for this one lead at click time and logs the call; a masked name is not put in the message.
+  const sealed = lead.phoneRef !== undefined;
+  const greeting = lead.vis && lead.vis.name !== 'visible' ? 'Hello' : `Hello ${lead.name}`;
+  const draft = safeProductLink(lead.productLink) ? `${greeting}, here is the ${lead.product || 'product'} you asked about: ${lead.productLink}` : '';
+  const whatsapp = sealed ? (lead.phoneRef ? callHref(lead.phoneRef, 'whatsapp', draft || undefined) : null) : `https://wa.me/${lead.phone.replace(/\D/g, '')}${safeProductLink(lead.productLink) ? `?text=${encodeURIComponent(`Hello ${lead.name}, here is the ${lead.product || 'product'} you asked about: ${lead.productLink}`)}` : ''}`;
+  const tel = sealed ? (lead.phoneRef ? callHref(lead.phoneRef) : null) : `tel:${lead.phone}`;
+  const emailShown = !lead.vis || lead.vis.email === 'visible';
   return <>
     <div className="flex flex-wrap gap-2">
       {variant === 'full' && <>
-        <a href={`tel:${lead.phone}`} className={button}>Call</a>
-        <a href={whatsapp} target="_blank" rel="noreferrer" className={button} onClick={() => update({ ...lead, interactions: [...lead.interactions, { id: uid(), at: nowLocal(), type: 'whatsapp', text: safeProductLink(lead.productLink) ? 'Opened WhatsApp with product link draft; sending is not confirmed.' : 'Opened WhatsApp; sending is not confirmed.' }] })}>WhatsApp</a>
-        {!salespersonView && (lead.email ? <a className={button} href={`mailto:${encodeURIComponent(lead.email)}`} onClick={() => update({ ...lead, interactions: [...lead.interactions, { id: uid(), at: nowLocal(), type: 'email', text: 'Opened email draft; sending is not confirmed.' }] })}>Email</a> : <Link className={button} href={`/marketing/leads/${lead.id}`}>Add email</Link>)}
+        {tel && <a href={tel} className={button}>Call</a>}
+        {whatsapp && <a href={whatsapp} target="_blank" rel="noreferrer" className={button} onClick={() => update({ ...lead, interactions: [...lead.interactions, { id: uid(), at: nowLocal(), type: 'whatsapp', text: safeProductLink(lead.productLink) ? 'Opened WhatsApp with product link draft; sending is not confirmed.' : 'Opened WhatsApp; sending is not confirmed.' }] })}>WhatsApp</a>}
+        {!salespersonView && emailShown && (lead.email ? <a className={button} href={`mailto:${encodeURIComponent(lead.email)}`} onClick={() => update({ ...lead, interactions: [...lead.interactions, { id: uid(), at: nowLocal(), type: 'email', text: 'Opened email draft; sending is not confirmed.' }] })}>Email</a> : <Link className={button} href={`/marketing/leads/${lead.id}`}>Add email</Link>)}
       </>}
       {variant === 'call-only' && <button className={callLogged ? 'rounded-xl border border-status-good/30 bg-status-good/10 px-3 py-2 text-xs font-medium text-status-good' : button} onClick={() => start('call')}>{callLogged ? 'Call logged' : 'Log call'}</button>}
       {variant === 'full' && !salespersonView && <button className={button} onClick={() => start('visit')}>Walk-in</button>}
@@ -46,7 +54,7 @@ export function LeadActions({ lead, update, variant = 'full', salespersonName = 
           if (update(next)) { if (mode === 'call') setCallLogged(true); setMode(null); } else setError('Unable to save. Close this form and check the workspace message.');
         } catch (err) { setError(err instanceof Error ? err.message : 'Could not save'); }
       }}>
-        <div className="mb-4 flex items-start justify-between gap-4"><div><h2 className="text-xl font-semibold text-ink">{mode === 'call' ? 'Record call outcome' : mode === 'note' ? 'Add a note' : mode === 'visit' ? 'Record store visit' : 'Schedule follow-up'}</h2><p className="mt-1 text-sm text-ink-2">{lead.name} · {lead.phone}</p></div><button type="button" className={button} onClick={() => setMode(null)}>Close</button></div>
+        <div className="mb-4 flex items-start justify-between gap-4"><div><h2 className="text-xl font-semibold text-ink">{mode === 'call' ? 'Record call outcome' : mode === 'note' ? 'Add a note' : mode === 'visit' ? 'Record store visit' : 'Schedule follow-up'}</h2><p className="mt-1 text-sm text-ink-2">{lead.name} · {leadPhone(lead)}</p></div><button type="button" className={button} onClick={() => setMode(null)}>Close</button></div>
         {mode === 'call' && <CallFields lead={lead} />}
         {mode === 'followup' && <Field label="Follow-up date and time (IST)"><input autoFocus required name="due" type="datetime-local" min={nowLocal().slice(0, 16)} className={input} /></Field>}
         {mode === 'visit' && <Field label="Visited store"><select name="store" required className={input} defaultValue={lead.preferredStore === 'Online' ? '' : lead.preferredStore}><option value="">Select store</option><option value="MG">MG Road</option><option value="JAYNAGAR">Jayanagar</option></select></Field>}

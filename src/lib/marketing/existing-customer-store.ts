@@ -2,6 +2,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import { marketingCallListContacts, marketingCalls } from '@/db/schema';
 import { CALL_LIST_KEYS, EXHIBITION_LIST_KEY, type CallListKey } from './existing-customer-import';
+import { fullPhoneQuery, type CustomerVis } from '@/lib/fields';
 
 export type ExistingCustomerDeskRow = {
   id: number;
@@ -214,12 +215,19 @@ export async function existingCustomerStores(listKey: CallListKey = EXHIBITION_L
 }
 
 /** One page of the calling list, narrowed to the customers behind a KPI card. */
-export async function existingCustomerPage(view: ExistingCustomerView, search: string, page: number, filters: ExistingCustomerFilters = {}, listKey: CallListKey = EXHIBITION_LIST_KEY): Promise<{ filtered: number; pageSize: number; rows: ExistingCustomerListRow[] }> {
+/**
+ * `vis` (data visibility): when the number is not Visible only a full number finds a customer (fullPhoneQuery), and
+ * when the name is not Visible it matches only on what is shown (the first name when Masked, nothing when Hidden).
+ */
+export async function existingCustomerPage(view: ExistingCustomerView, search: string, page: number, filters: ExistingCustomerFilters = {}, listKey: CallListKey = EXHIBITION_LIST_KEY, vis?: CustomerVis): Promise<{ filtered: number; pageSize: number; rows: ExistingCustomerListRow[] }> {
   const { source, joined, is } = listQuery(filters, listKey);
   const like = `%${search}%`;
+  const full = fullPhoneQuery(search);
+  const nameMatch = !vis || vis.name === 'visible' ? sql`contact.name ILIKE ${like}` : vis.name === 'masked' ? sql`split_part(trim(contact.name), ' ', 1) ILIKE ${like}` : sql`FALSE`;
+  const phoneMatch = !vis || vis.phone === 'visible' ? sql`contact.phone ILIKE ${`%${search.replace(/\s/g, '')}%`}` : full ? sql`contact.phone = ${`+91${full}`}` : sql`FALSE`;
   const where = sql.join([
     joined,
-    ...(search ? [sql`(contact.name ILIKE ${like} OR contact.phone ILIKE ${`%${search.replace(/\s/g, '')}%`} OR contact.source_customer_id ILIKE ${like} OR EXISTS (SELECT 1 FROM customers c WHERE c.phone_e164 = contact.phone AND c.customer_code ILIKE ${like}) OR contact.branch ILIKE ${like} OR contact.assigned_to ILIKE ${like})`] : []),
+    ...(search ? [sql`(${nameMatch} OR ${phoneMatch} OR contact.source_customer_id ILIKE ${like} OR EXISTS (SELECT 1 FROM customers c WHERE c.phone_e164 = contact.phone AND c.customer_code ILIKE ${like}) OR contact.branch ILIKE ${like} OR contact.assigned_to ILIKE ${like})`] : []),
     ...(view === 'all' ? [] : [is[view]]),
   ], sql` AND `);
   // The called and interested lists are about calls in the period; the others show the customer's latest call of all.

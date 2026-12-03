@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
 import { SectionTabs } from './header-tabs';
 import { storeName, campaignName, convertedLeads, filterLeads, hasLoggedCall, nowLocal, OUTCOMES, STORES, timeAgo, type CallEntry, type Dataset, type ExistingClaim, type Lead } from '@/lib/marketing/local';
 import { ADONMO_TAG, CHENNAI_GROUP, VIRTUAL_CALLS_GROUP } from '@/lib/marketing/sheet-routing';
-import { button, CampaignTag, card, Field, input, primary, useMarketing } from './marketing-shared';
+import { button, CampaignTag, card, Field, input, leadPhone, primary, useMarketing } from './marketing-shared';
+import { callHref } from '@/lib/call-href';
 import { LeadActions } from './marketing-lead-actions';
 import { DriverDesk } from './driver-desk';
 import { performanceFor } from '@/lib/marketing/my-performance';
@@ -26,7 +27,7 @@ function LeadHeader({ lead }: { lead: Lead }) {
   const visit = [lead.visitDay, lead.visitSlot].filter(Boolean).join(' · ');
   return <div className="flex items-start justify-between gap-3">
     <div className="min-w-0">
-      <h3 className="flex flex-wrap items-baseline gap-x-2 text-sm font-semibold text-ink">{lead.name}<a href={`tel:${lead.phone}`} className="text-xs font-normal text-accent">{lead.phone}</a></h3>
+      <h3 className="flex flex-wrap items-baseline gap-x-2 text-sm font-semibold text-ink">{lead.name}{lead.phoneRef !== undefined ? (lead.phoneRef ? <a href={callHref(lead.phoneRef)} className="text-xs font-normal text-accent">{leadPhone(lead)}</a> : null) : <a href={`tel:${lead.phone}`} className="text-xs font-normal text-accent">{lead.phone}</a>}</h3>
       <p className="mt-0.5 text-xs text-ink-muted">{[sources, campaigns || 'No campaign', timeAgo(lead.acquiredAt), storeName(lead.preferredStore)].filter(Boolean).join(' · ')}</p>
       {visit && <p className="mt-0.5 text-xs font-medium text-ink-2">{lead.claimGroup === VIRTUAL_CALLS_GROUP ? 'Call' : 'Visit'}: {visit}</p>}
     </div>
