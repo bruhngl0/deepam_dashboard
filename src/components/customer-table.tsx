@@ -32,6 +32,8 @@ import {
   VALUE_TIER_LABEL,
 } from '@/lib/format';
 import type { CustomerRow } from '@/lib/queries/customers';
+import type { CustomerRestricted, ShownCustomerRow } from '@/lib/customer-fields';
+import { PhoneShown } from '@/components/phone-shown';
 
 function Chip({
   children,
@@ -86,8 +88,14 @@ function DetailField({ label, value }: { label: string; value: React.ReactNode }
   );
 }
 
-function Row({ row }: { row: CustomerRow }) {
+/**
+ * `restricted` (OS data visibility, only when something is not Visible): the server already masked the row; Hidden
+ * fields are left out here and Masked purchase figures read "Restricted".
+ */
+function Row({ row, restricted }: { row: ShownCustomerRow; restricted?: CustomerRestricted }) {
   const [open, setOpen] = useState(false);
+  const history = restricted?.history;
+  const name = restricted?.name === 'hidden' ? (row.customerCode ?? 'Customer') : orNotProvided(row.fullName);
 
   return (
     <>
@@ -96,20 +104,24 @@ function Row({ row }: { row: CustomerRow }) {
           {/* Only a lead who has actually bought has a buyer profile to open —
               `/crm/buyers/[id]` is scoped to `sales`, so linking a lead with no
               bill would hand them a 404 for a page that is correctly absent. */}
-          {row.billCount > 0 ? (
+          {(row.hasBills ?? row.billCount > 0) ? (
             <Link
               href={`/crm/buyers/${row.id}`}
               className="font-medium text-ink underline-offset-2 hover:text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
-              {orNotProvided(row.fullName)}
+              {name}
             </Link>
           ) : (
-            <p className="font-medium text-ink">{orNotProvided(row.fullName)}</p>
+            <p className="font-medium text-ink">{name}</p>
           )}
-          <p className="text-xs text-ink-muted">
-            {row.customerCode && <span className="tnum">{row.customerCode} · </span>}
-            {row.email ?? 'No email'}
-          </p>
+          {restricted?.email === 'hidden' ? (
+            row.customerCode && <p className="tnum text-xs text-ink-muted">{row.customerCode}</p>
+          ) : (
+            <p className="text-xs text-ink-muted">
+              {row.customerCode && <span className="tnum">{row.customerCode} · </span>}
+              {row.email ?? 'No email'}
+            </p>
+          )}
         </td>
         <td className="px-4 py-3">
           {row.storeName ? (
@@ -118,7 +130,9 @@ function Row({ row }: { row: CustomerRow }) {
             <span className="text-sm text-ink-muted">Not provided</span>
           )}
         </td>
-        <td className="tnum px-4 py-3 text-sm text-ink">{formatPhone(row.phoneE164)}</td>
+        <td className="tnum px-4 py-3 text-sm text-ink">
+          {restricted?.phone ? <PhoneShown shown={row.phoneE164 || null} phoneRef={row.phoneRef} /> : formatPhone(row.phoneE164)}
+        </td>
         <td className="px-4 py-3">
           <div className="flex flex-wrap gap-1">
             {row.channels.length === 0 ? (
@@ -135,7 +149,9 @@ function Row({ row }: { row: CustomerRow }) {
         <td className="px-4 py-3">
           <LifecycleChip row={row} />
         </td>
-        <td className="tnum px-4 py-3 text-right text-sm font-medium text-ink">
+        {history === 'hidden' ? null : history === 'masked' ? (
+          <td className="tnum px-4 py-3 text-right text-sm text-ink-muted">Restricted</td>
+        ) : <td className="tnum px-4 py-3 text-right text-sm font-medium text-ink">
           {row.billCount > 0 ? (
             <>
               {formatCurrency(row.totalSales)}
@@ -148,7 +164,7 @@ function Row({ row }: { row: CustomerRow }) {
           ) : (
             '—'
           )}
-        </td>
+        </td>}
         <td className="px-4 py-3 text-right">
           <button
             type="button"
@@ -163,7 +179,7 @@ function Row({ row }: { row: CustomerRow }) {
 
       {open && (
         <tr className="border-t border-grid bg-inset/40">
-          <td colSpan={7} className="animate-[fade-in_180ms_ease] px-4 py-4">
+          <td colSpan={history === 'hidden' ? 6 : 7} className="animate-[fade-in_180ms_ease] px-4 py-4">
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <DetailField label="Area" value={orNotProvided(row.area)} />
               <DetailField label="City" value={orNotProvided(row.city)} />
@@ -187,14 +203,16 @@ function Row({ row }: { row: CustomerRow }) {
                   )
                 }
               />
-              <DetailField
+              {history !== 'hidden' && <DetailField
                 label="Bills"
                 value={
-                  row.billCount
+                  history === 'masked'
+                    ? 'Restricted'
+                    : row.billCount
                     ? `${formatNumber(row.billCount)} · ${formatCurrency(row.totalSales)}`
                     : 'No purchase'
                 }
-              />
+              />}
               <DetailField
                 label="Follow-up"
                 value={
@@ -228,7 +246,7 @@ function Row({ row }: { row: CustomerRow }) {
                   )
                 }
               />
-              <DetailField label="First purchase" value={formatDateTime(row.firstSaleAt)} />
+              {history !== 'hidden' && <DetailField label="First purchase" value={history === 'masked' ? 'Restricted' : formatDateTime(row.firstSaleAt)} />}
               <DetailField
                 label="Classified as"
                 value={
@@ -245,7 +263,7 @@ function Row({ row }: { row: CustomerRow }) {
   );
 }
 
-export function CustomerTable({ rows }: { rows: CustomerRow[] }) {
+export function CustomerTable({ rows, restricted }: { rows: ShownCustomerRow[]; restricted?: CustomerRestricted }) {
   if (rows.length === 0) {
     return (
       <div className="border-t border-grid px-4 py-16 text-center">
@@ -267,13 +285,13 @@ export function CustomerTable({ rows }: { rows: CustomerRow[] }) {
             <th className="px-4 pb-3 font-bold">Contact No.</th>
             <th className="px-4 pb-3 font-bold">Channels</th>
             <th className="px-4 pb-3 font-bold">Lifecycle</th>
-            <th className="px-4 pb-3 text-right font-bold">Sales</th>
+            {restricted?.history !== 'hidden' && <th className="px-4 pb-3 text-right font-bold">Sales</th>}
             <th className="px-4 pb-3" />
           </tr>
         </thead>
         <tbody>
           {rows.map((row) => (
-            <Row key={row.id} row={row} />
+            <Row key={row.id} row={row} restricted={restricted} />
           ))}
         </tbody>
       </table>

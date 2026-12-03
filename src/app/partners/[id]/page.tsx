@@ -17,6 +17,8 @@ import { button, card, control, eyebrow, primaryButton } from '@/components/ui';
 import { WhatsAppShare } from '@/components/whatsapp-share';
 import { detailsAction, documentsAction, levelAction, rotateLinkAction, statusAction } from '../actions';
 import { ReferralTable } from '../referral-table';
+import { currentFields } from '@/lib/fields';
+import { referralsFor } from '@/lib/customer-fields';
 import { Avatar, Bar, Callout, Icon, IconTile, Notices, Panel, PartnerBadge, Stat, td, th, tr } from '../ui';
 
 export const dynamic = 'force-dynamic';
@@ -32,6 +34,8 @@ export default async function PartnerPage({ params, searchParams }: { params: Pr
   const [referrals, rules, linkBase, dashBase, month, months, levels, statuses, outlook, cats] = await Promise.all([
     listReferrals({ partnerId: p.id, limit: 1000 }), rulesFor(), partnerLinkBase(), partnerDashboardBase(),
     monthProgress(p.id), partnerMonths(p.id), levelHistory(p.id), statusLog(p.id), reviewOutlook(p.id, p.approvedAt), activeCategoryNames()]);
+  // The referred customers' fields (OS data visibility), masked on the server; the partner's own details are not affected.
+  const shownReferrals = referralsFor(referrals, await currentFields());
   const issued = ISSUED_STATUSES.includes(p.status);
   const levelOf = (n: number) => rules.levels.find((l) => l.level === n) ?? rules.levels[0];
   const current = levelOf(p.level);
@@ -264,7 +268,9 @@ export default async function PartnerPage({ params, searchParams }: { params: Pr
       )}
 
       <h2 className="flex items-center gap-2.5 pt-2 text-base font-semibold tracking-tight text-ink"><IconTile name="link" tone="info" size="sm" />Referrals<span className="tnum inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-inset px-1.5 text-xs font-semibold text-ink-2">{referrals.length}</span></h2>
-      <ReferralTable referrals={referrals} back={self} showPartner={false} empty={p.code ? 'No one has registered on this partner’s link yet.' : 'Referrals start once the partner is approved.'} />
+      {shownReferrals.restricted ? (
+        <ReferralTable referrals={shownReferrals.rows} restricted={shownReferrals.restricted} back={self} showPartner={false} empty={p.code ? 'No one has registered on this partner’s link yet.' : 'Referrals start once the partner is approved.'} />
+      ) : <ReferralTable referrals={referrals} back={self} showPartner={false} empty={p.code ? 'No one has registered on this partner’s link yet.' : 'Referrals start once the partner is approved.'} />}
     </main>
   );
 }

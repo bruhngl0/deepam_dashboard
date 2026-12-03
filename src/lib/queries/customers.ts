@@ -28,6 +28,8 @@
 import { db } from '@/db';
 import { possibleCustomerCode } from '@/lib/integration/events';
 import { sql, type SQL } from 'drizzle-orm';
+import { emailSearch, phoneSearch } from '@/lib/customer-fields';
+import type { Visibility } from '@/lib/fields';
 import {
   SCOPED_CHANNELS,
   VALUE_TIER,
@@ -58,6 +60,8 @@ export interface CustomerFilters {
   page?: number;
   pageSize?: number;
   sort?: 'sales' | 'recent' | 'name';
+  /** Data visibility of Mobile and Email for the search (lib/customer-fields.ts searchVisFor); unset = Visible. */
+  searchVis?: { phone: Visibility; email: Visibility };
 }
 
 export interface CustomerRow {
@@ -174,8 +178,8 @@ function buildConditions(filters: CustomerFilters): SQL[] {
   if (filters.q?.trim()) {
     const term = `%${filters.q.trim()}%`;
     conditions.push(
-      sql`(c.full_name ILIKE ${term} OR c.email ILIKE ${term}
-           OR c.phone_national LIKE ${term} OR c.city ILIKE ${term}
+      sql`(c.full_name ILIKE ${term} OR ${emailSearch(sql.raw('c.email'), filters.q, filters.searchVis?.email)}
+           OR ${phoneSearch(sql.raw('c.phone_national'), filters.q, filters.searchVis?.phone)} OR c.city ILIKE ${term}
            OR c.customer_code = ${possibleCustomerCode(filters.q) ?? filters.q.trim()})`,
     );
   }

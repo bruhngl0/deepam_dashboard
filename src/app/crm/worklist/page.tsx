@@ -32,6 +32,8 @@ import { formatCurrency, formatNumber, formatDate, REMARK_LABEL } from '@/lib/fo
 import { requireUser } from '@/lib/auth';
 import { FilterSlot } from '@/components/filter-box';
 import { BASE_PATH } from '@/lib/base-path';
+import { currentFields } from '@/lib/fields';
+import { customerFieldsFor, worklistItemsFor } from '@/lib/customer-fields';
 
 export const dynamic = 'force-dynamic';
 
@@ -67,6 +69,8 @@ export default async function WorklistPage({ searchParams }: { searchParams: Sea
   await requireUser();
 
   const params = await searchParams;
+  // Customer fields (OS data visibility): rows masked here before the row (a client component) gets them.
+  const { vis, restricted } = customerFieldsFor(await currentFields());
   const requested = one(params.list);
   const listKind: ListKind = requested === 'second_visit' ? 'second_visit' : 'reactivation';
   const active = LISTS.find((l) => l.kind === listKind)!;
@@ -78,6 +82,7 @@ export default async function WorklistPage({ searchParams }: { searchParams: Sea
     includeContacted: one(params.includeContacted) === 'yes',
     page: Number(one(params.page) ?? 1),
     pageSize: Number(one(params.pageSize) ?? 25),
+    ...(restricted?.phone ? { phoneVis: vis.phone } : {}),
   };
 
   // Someone limited by their OS access logs calls only for customers of stores they may edit; a reactivation row has
@@ -96,7 +101,7 @@ export default async function WorklistPage({ searchParams }: { searchParams: Sea
   // Both list shapes collapse to the same row contract here rather than in the
   // component, so the row stays a dumb renderer and the copy for each list
   // lives next to the query that justifies it.
-  const items: WorklistItem[] = list.rows.map((r) => {
+  const allItems: WorklistItem[] = list.rows.map((r) => {
     if ('priorAmount' in r) {
       return {
         customerId: r.customerId,
@@ -112,7 +117,7 @@ export default async function WorklistPage({ searchParams }: { searchParams: Sea
         meta: [
           r.registeredStore ? `Registered at ${r.registeredStore}` : null,
           r.loyaltyType ? (LOYALTY_LABEL[r.loyaltyType] ?? r.loyaltyType) : null,
-          `${formatNumber(r.daysDormant)} days dormant`,
+          vis.history === 'visible' ? `${formatNumber(r.daysDormant)} days dormant` : null,
         ]
           .filter(Boolean)
           .join(' · '),
@@ -132,12 +137,13 @@ export default async function WorklistPage({ searchParams }: { searchParams: Sea
       meta: [
         r.storeName,
         r.salesmanCode ? `served by ${r.salesmanCode}` : null,
-        `visited ${formatDate(r.visitDate)}`,
+        vis.history === 'visible' ? `visited ${formatDate(r.visitDate)}` : null,
       ]
         .filter(Boolean)
         .join(' · '),
     };
   });
+  const items = worklistItemsFor(allItems, vis, restricted);
 
   return (
     <main className="mx-auto w-full max-w-[92rem] px-4 py-8 sm:px-6 lg:px-8">
@@ -242,7 +248,11 @@ export default async function WorklistPage({ searchParams }: { searchParams: Sea
           </div>
         ) : (
           items.map((item) => (
-            <WorklistRow key={item.customerId} item={item} listKind={listKind} readOnly={item.readOnly} />
+            restricted ? (
+              <WorklistRow key={item.customerId} item={item} listKind={listKind} readOnly={item.readOnly} restricted={restricted} />
+            ) : (
+              <WorklistRow key={item.customerId} item={item} listKind={listKind} readOnly={item.readOnly} />
+            )
           ))
         )}
 

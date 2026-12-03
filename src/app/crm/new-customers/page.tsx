@@ -23,6 +23,9 @@ import { formatCurrency, formatCurrencyCompact, formatDate, formatNumber } from 
 import { requireUser } from '@/lib/auth';
 import { FilterSlot } from '@/components/filter-box';
 import { withBase } from '@/lib/base-path';
+import { currentFields, maskName } from '@/lib/fields';
+import { customerFieldsFor, customerPhoneRef, historyText, phoneText } from '@/lib/customer-fields';
+import { PhoneShown } from '@/components/phone-shown';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,10 +46,12 @@ export default async function NewCustomersPage({ searchParams }: { searchParams:
   const range = { from, to, store };
   const segment = newCustomerSegmentParam(one(params.segment));
   const q = one(params.q)?.trim() ?? '';
+  // Customer fields (OS data visibility): masked here on the server; a phone search needs the full number.
+  const { vis, restricted } = customerFieldsFor(await currentFields());
 
   const [summary, list, bounds, salesBySource] = await Promise.all([
     getNewCustomerSummary(range),
-    getNewCustomerList(range, { segment, q, page: Number(one(params.page) ?? 1), pageSize: Number(one(params.pageSize) ?? 50) }),
+    getNewCustomerList(range, { segment, q, page: Number(one(params.page) ?? 1), pageSize: Number(one(params.pageSize) ?? 50), ...(restricted?.phone ? { phoneVis: vis.phone } : {}) }),
     getSalesDateBounds(),
     getSalesBySource(range),
   ]);
@@ -144,14 +149,36 @@ export default async function NewCustomersPage({ searchParams }: { searchParams:
                 <th className="px-4 py-3">Customer</th>
                 <th className="px-4 py-3">Group</th>
                 <th className="px-4 py-3">Source</th>
-                <th className="px-4 py-3">First bill</th>
+                {vis.history !== 'hidden' && <th className="px-4 py-3">First bill</th>}
                 <th className="px-4 py-3">Store</th>
-                <th className="px-4 py-3 text-right">Bills</th>
-                <th className="px-4 py-3 text-right">Sales</th>
+                {vis.history !== 'hidden' && <th className="px-4 py-3 text-right">Bills</th>}
+                {vis.history !== 'hidden' && <th className="px-4 py-3 text-right">Sales</th>}
               </tr>
             </thead>
             <tbody>
-              {list.rows.map((row) => (
+              {restricted ? list.rows.map((row) => (
+                <tr key={row.customerId} className="border-t border-grid">
+                  <td className="px-4 py-3">
+                    <Link href={`/crm/buyers/${row.customerId}`} className="font-medium text-accent hover:underline">
+                      {vis.name === 'hidden' ? (row.customerCode || 'Customer') : (maskName(row.name, vis.name) || 'No name')}
+                    </Link>
+                    <p className="tnum text-xs text-ink-muted">
+                      {vis.name !== 'hidden' && row.customerCode}
+                      {vis.phone === 'visible' ? (
+                        <>{vis.name !== 'hidden' && row.customerCode && row.phone ? ' · ' : ''}{row.phone}</>
+                      ) : (
+                        <>{vis.name !== 'hidden' && row.customerCode ? ' · ' : ''}<PhoneShown shown={phoneText(row.phone, vis.phone)} phoneRef={customerPhoneRef(row.phone, vis.phone, row.customerId)} /></>
+                      )}
+                    </p>
+                  </td>
+                  <td className="px-4 py-3 text-ink-2">{NEW_CUSTOMER_SEGMENT_INFO[row.segment].label}</td>
+                  <td className="px-4 py-3 text-ink-2">{row.source ?? '—'}</td>
+                  {vis.history !== 'hidden' && <td className="tnum px-4 py-3 text-ink-2">{historyText(formatDate(row.firstBill), vis.history)}</td>}
+                  <td className="px-4 py-3 text-ink-2">{row.store ?? '—'}</td>
+                  {vis.history !== 'hidden' && <td className="tnum px-4 py-3 text-right text-ink-2">{historyText(formatNumber(row.bills), vis.history)}</td>}
+                  {vis.history !== 'hidden' && <td className="tnum px-4 py-3 text-right text-ink">{historyText(formatCurrency(row.sales), vis.history)}</td>}
+                </tr>
+              )) : list.rows.map((row) => (
                 <tr key={row.customerId} className="border-t border-grid">
                   <td className="px-4 py-3">
                     <Link href={`/crm/buyers/${row.customerId}`} className="font-medium text-accent hover:underline">
@@ -168,7 +195,7 @@ export default async function NewCustomersPage({ searchParams }: { searchParams:
                 </tr>
               ))}
               {!list.rows.length && (
-                <tr><td colSpan={7} className="px-4 py-8 text-center text-ink-muted">No new customers match.</td></tr>
+                <tr><td colSpan={vis.history === 'hidden' ? 4 : 7} className="px-4 py-8 text-center text-ink-muted">No new customers match.</td></tr>
               )}
             </tbody>
           </table>

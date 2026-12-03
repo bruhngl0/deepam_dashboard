@@ -27,6 +27,8 @@ import {
 } from '@/lib/format';
 import { requireUser } from '@/lib/auth';
 import { FilterSlot } from '@/components/filter-box';
+import { currentFields } from '@/lib/fields';
+import { buyerRowsFor, searchVisFor } from '@/lib/customer-fields';
 
 export const dynamic = 'force-dynamic';
 
@@ -53,6 +55,8 @@ export default async function BuyersPage({ searchParams }: { searchParams: Searc
   await requireUser();
 
   const params = await searchParams;
+  // Customer fields (OS data visibility): masked on the server; Purchase History restricts the spend columns.
+  const fields = await currentFields();
   const from = parseDateParam(one(params.from));
   const to = parseDateParam(one(params.to));
   const store = one(params.store);
@@ -67,6 +71,7 @@ export default async function BuyersPage({ searchParams }: { searchParams: Searc
     sort: (one(params.sort) ?? 'spend') as 'spend' | 'recent' | 'visits' | 'name',
     page: Number(one(params.page) ?? 1),
     pageSize: Number(one(params.pageSize) ?? 50),
+    searchVis: searchVisFor(fields),
   };
 
   // The list under the current filters, plus the two population counts the
@@ -80,6 +85,7 @@ export default async function BuyersPage({ searchParams }: { searchParams: Searc
   ]);
 
   const pageSpend = buyers.rows.reduce((n, r) => n + r.totalSpend, 0);
+  const shown = buyerRowsFor(buyers.rows, fields);
 
   return (
     <main className="mx-auto w-full max-w-[92rem] px-4 py-8 sm:px-6 lg:px-8">
@@ -120,14 +126,20 @@ export default async function BuyersPage({ searchParams }: { searchParams: Searc
       <section className="card rounded-2xl border border-line bg-surface">
         <div className="flex flex-col gap-3 border-b border-grid px-4 py-4">
           <BuyerFilterBar total={buyers.total} />
+          {shown.restricted?.history ? (
+            <p className="tnum text-xs text-ink-muted">
+              Showing {formatNumber(buyers.rows.length)} of {formatNumber(buyers.total)} matching customers
+            </p>
+          ) : (
           <p className="tnum text-xs text-ink-muted">
             Showing {formatNumber(buyers.rows.length)} of {formatNumber(buyers.total)} matching
             customers · {formatCurrency(pageSpend)} of spend on this page
           </p>
+          )}
         </div>
 
         <div className="p-4">
-          <BuyerTable rows={buyers.rows} />
+          {shown.restricted ? <BuyerTable rows={shown.rows} restricted={shown.restricted} /> : <BuyerTable rows={buyers.rows} />}
         </div>
 
         <div className="border-t border-grid px-4 py-3">

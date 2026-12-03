@@ -54,6 +54,8 @@
 import { db } from '@/db';
 import { possibleCustomerCode } from '@/lib/integration/events';
 import { sql, type SQL } from 'drizzle-orm';
+import { emailSearch, phoneSearch } from '@/lib/customer-fields';
+import type { Visibility } from '@/lib/fields';
 import { scopeCondition, type DateRange } from './dashboard';
 import type { ValueTierCode } from '@/lib/format';
 
@@ -138,6 +140,8 @@ export interface BuyerFilters {
   page?: number;
   pageSize?: number;
   sort?: 'spend' | 'recent' | 'visits' | 'name';
+  /** Data visibility of Mobile and Email for the search (lib/customer-fields.ts searchVisFor); unset = Visible. */
+  searchVis?: { phone: Visibility; email: Visibility };
 }
 
 export interface BuyerListRow {
@@ -215,7 +219,7 @@ export async function getBuyers(filters: BuyerFilters = {}): Promise<BuyerPage> 
   if (filters.q?.trim()) {
     const term = `%${filters.q.trim()}%`;
     conditions.push(
-      sql`(c.full_name ILIKE ${term} OR c.phone_national LIKE ${term} OR c.email ILIKE ${term} OR c.customer_code = ${possibleCustomerCode(filters.q) ?? filters.q.trim()})`,
+      sql`(c.full_name ILIKE ${term} OR ${phoneSearch(sql.raw('c.phone_national'), filters.q, filters.searchVis?.phone)} OR ${emailSearch(sql.raw('c.email'), filters.q, filters.searchVis?.email)} OR c.customer_code = ${possibleCustomerCode(filters.q) ?? filters.q.trim()})`,
     );
   }
   if (filters.tier && filters.tier !== 'none') conditions.push(sql`t.value_tier = ${filters.tier}`);

@@ -13,7 +13,8 @@ import { billOnlyPhoneLabel } from '@/lib/phone';
 import { formatCurrency, formatCurrencyCompact, formatDate, formatNumber, formatPercent } from '@/lib/format';
 import { button, card, eyebrow, Kpi, KpiGrid, PageHeader, SectionLabel } from '@/components/ui';
 import { BASE_PATH } from '@/lib/base-path';
-import { currentFields, MASK, visibility, type Visibility } from '@/lib/fields';
+import { currentFields, customerVis, maskName, MASK, visibility, type Visibility } from '@/lib/fields';
+import { billPhoneLabel } from '@/lib/customer-fields';
 
 export const dynamic = 'force-dynamic';
 
@@ -57,7 +58,10 @@ export default async function SalespersonPage({ params, searchParams }: { params
   const period = salesPeriod(sp);
   const page = Math.max(1, Number(one(sp.page)) || 1);
   // Profit Margin (OS data visibility): Masked shows ••%, Hidden leaves the margin out.
-  const marginVis = visibility(await currentFields(), 'profitMargin');
+  const fields = await currentFields();
+  const marginVis = visibility(fields, 'profitMargin');
+  // Customer Name and Mobile Number on the bills (OS data visibility; the phone shows only for a bill-only number).
+  const custVis = customerVis(fields);
   const withMargin = marginVis !== 'hidden';
 
   const [profile, stats, months, bills, bounds] = await Promise.all([
@@ -184,9 +188,10 @@ export default async function SalespersonPage({ params, searchParams }: { params
                     <td className="tnum whitespace-nowrap px-3 py-2 text-ink-2">{formatDate(b.day)}</td>
                     <td className="whitespace-nowrap px-3 py-2 text-ink-2">{b.voucher?.split('@')[0] ?? '—'}<span className="block text-xs text-ink-muted">{b.storeName}</span></td>
                     <td className="px-3 py-2 text-ink">
-                      {b.personId ? <Link href={`/crm/buyers/${b.personId}`} className="hover:text-accent hover:underline">{b.customerName || 'No name on bill'}</Link> : <span className="text-ink-muted">Staff or store account (not a customer)</span>}
+                      {b.personId ? <Link href={`/crm/buyers/${b.personId}`} className="hover:text-accent hover:underline">{custVis.name === 'visible' ? (b.customerName || 'No name on bill') : custVis.name === 'hidden' ? (b.customerCode || 'Customer') : (maskName(b.customerName, 'masked') || 'No name on bill')}</Link> : <span className="text-ink-muted">Staff or store account (not a customer)</span>}
                       {b.firstBill && b.amount > 0 && <span className="ml-2 rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-accent">New</span>}
-                      {(b.customerCode || billOnlyPhoneLabel(b.customerPhone)) && <span className="block text-xs text-ink-muted">{[b.customerCode, billOnlyPhoneLabel(b.customerPhone)].filter(Boolean).join(' · ')}</span>}
+                      {custVis.phone === 'visible' ? (b.customerCode || billOnlyPhoneLabel(b.customerPhone)) && <span className="block text-xs text-ink-muted">{[b.customerCode, billOnlyPhoneLabel(b.customerPhone)].filter(Boolean).join(' · ')}</span>
+                        : (b.customerCode || billPhoneLabel(b.customerPhone, custVis.phone)) && <span className="block text-xs text-ink-muted">{[b.customerCode, billPhoneLabel(b.customerPhone, custVis.phone)].filter(Boolean).join(' · ')}</span>}
                     </td>
                     <td className="tnum whitespace-nowrap px-3 py-2 text-right text-ink-2">{formatNumber(b.qty)}</td>
                     <td className={`tnum whitespace-nowrap px-3 py-2 text-right font-medium ${b.amount < 0 ? 'text-status-critical' : 'text-ink'}`}>{formatCurrency(b.amount)}</td>
