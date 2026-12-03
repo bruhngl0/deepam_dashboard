@@ -9,8 +9,9 @@ import { toCsv } from '@/lib/csv';
 import { billOnlyPhoneLabel } from '@/lib/phone';
 import { salesPeriod, salespersonBills, salespersonStats } from '@/lib/analytics/salesperson-module';
 import { employeesBySalesperson, resolveSalesperson } from '@/lib/hr/employees';
-import { MASK, requestFields, visibility } from '@/lib/fields';
+import { customerVis, MASK, maskName, requestFields, visibility } from '@/lib/fields';
 import { performanceBills, performanceRows, requestPerformance } from '@/lib/performance-fields';
+import { billPhoneLabel, dropColumns } from '@/lib/customer-fields';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -36,18 +37,24 @@ export async function GET(request: Request) {
   const who = params.get('emp') ? await resolveSalesperson(params.get('emp')!.toUpperCase()) : null;
   const stamp = `${period.from === '2000-01-01' ? 'all' : period.from}_to_${period.to}${period.store ? `_${period.store.replaceAll(',', '+')}` : ''}`;
 
-  const costVis = visibility(requestFields(request), 'purchaseCost');
+  const fields = requestFields(request);
+  const costVis = visibility(fields, 'purchaseCost');
+  // Customer Name and Mobile Number (the phone note names only a bill-only number): Masked values, Hidden columns out.
+  const cust = customerVis(fields);
   let csv: string;
   let name: string;
   if (who) {
     // CRM Performance: someone else's bills are their performance; Masked writes one "Restricted" row, Hidden none.
     const perfVis = requestPerformance(request).of(who.employee?.employeeCode, who.key);
     const { rows } = perfVis === 'visible' ? await salespersonBills(who.key, period, 0) : { rows: [] };
-    csv = toCsv(...withCost(costVis, ...performanceBills(perfVis,
+    const [headers, body] = withCost(costVis, ...performanceBills(perfVis,
       ['Date', 'Bill', 'Store', 'Customer ID', 'Customer', 'Customer phone note', 'New customer', 'Items', 'Qty', 'Amount', 'Discount', 'Purchase value'],
-      rows.map((b) => [b.day, b.voucher?.split('@')[0] ?? '', b.storeName ?? '', b.customerCode ?? '', b.customerName ?? '', billOnlyPhoneLabel(b.customerPhone) ?? '', b.firstBill && b.amount > 0 ? 'yes' : '',
+      rows.map((b) => [b.day, b.voucher?.split('@')[0] ?? '', b.storeName ?? '', b.customerCode ?? '',
+        cust.name === 'visible' ? b.customerName ?? '' : maskName(b.customerName, cust.name) ?? '',
+        cust.phone === 'visible' ? billOnlyPhoneLabel(b.customerPhone) ?? '' : billPhoneLabel(b.customerPhone, cust.phone) ?? '', b.firstBill && b.amount > 0 ? 'yes' : '',
         b.items, round(b.qty), round(b.amount), round(b.discount), b.cost === null ? '' : round(b.cost)]),
-    )));
+    ));
+    csv = toCsv(...dropColumns(headers, body, [...(cust.name === 'hidden' ? ['Customer'] : []), ...(cust.phone === 'hidden' ? ['Customer phone note'] : [])]));
     name = `${who.employee?.employeeCode ?? 'salesperson'}-bills-${stamp}.csv`;
   } else {
     const [rows, ids] = await Promise.all([salespersonStats(period).then((r) => r ?? []), employeesBySalesperson()]);

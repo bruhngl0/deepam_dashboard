@@ -54,6 +54,8 @@ import {
 } from '@/lib/format';
 import { requireUser } from '@/lib/auth';
 import { FilterSlot } from '@/components/filter-box';
+import { currentFields } from '@/lib/fields';
+import { customerRowsFor, searchVisFor } from '@/lib/customer-fields';
 
 export const dynamic = 'force-dynamic';
 
@@ -81,6 +83,8 @@ export default async function DashboardPage({
   // Before any query runs — the proxy redirect is not the boundary.
   await requireUser();
   const grant = await currentAccess();
+  // Customer fields (OS data visibility): masked on the server before the table (a client component) gets them.
+  const fields = await currentFields();
 
   const params = await searchParams;
 
@@ -102,6 +106,7 @@ export default async function DashboardPage({
     sort: (one(params.sort) ?? 'sales') as 'sales' | 'recent' | 'name',
     page: Number(one(params.page) ?? 1),
     pageSize: Number(one(params.pageSize) ?? 25),
+    searchVis: searchVisFor(fields),
   };
 
   const [
@@ -135,6 +140,8 @@ export default async function DashboardPage({
     getNewCustomerSummary(range),
     getSalesBySource(range),
   ]);
+
+  const shownCustomers = customerRowsFor(customers.rows, fields);
 
   const periodFrom = from ?? dateBounds.earliest;
   const periodTo = to ?? dateBounds.latest;
@@ -274,7 +281,11 @@ export default async function DashboardPage({
           </Suspense>
         </div>
 
-        <CustomerTable rows={customers.rows} />
+        {shownCustomers.restricted ? (
+          <CustomerTable rows={shownCustomers.rows} restricted={shownCustomers.restricted} />
+        ) : (
+          <CustomerTable rows={customers.rows} />
+        )}
 
         <Suspense
           fallback={

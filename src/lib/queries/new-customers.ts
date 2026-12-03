@@ -15,6 +15,7 @@
 import { db } from '@/db';
 import { sql } from 'drizzle-orm';
 import { scopeCondition, SCOPED_CHANNELS, type DateRange } from './dashboard';
+import { fullPhoneQuery, type Visibility } from '@/lib/fields';
 
 export const NEW_CUSTOMER_SEGMENTS = ['lead', 'walkin', 'other'] as const;
 export type NewCustomerSegment = (typeof NEW_CUSTOMER_SEGMENTS)[number];
@@ -99,11 +100,21 @@ export type NewCustomerRow = {
   sales: number;
 };
 
+/**
+ * The phone part of the search (only ever digits reach SQL). Mobile Visible: any 3+ digits, as before; otherwise only
+ * a full number, matched exactly on the server (data visibility, lib/customer-fields.ts).
+ */
+function phoneTerm(digits: string, q: string, vis: Visibility | undefined): string {
+  if (!vis || vis === 'visible') return digits.length >= 3 ? ` OR c.phone_e164 LIKE '%${digits}%'` : '';
+  const full = fullPhoneQuery(q);
+  return full ? ` OR c.phone_national = '${full}'` : '';
+}
+
 export type NewCustomerList = { rows: NewCustomerRow[]; total: number; page: number; pageSize: number; pageCount: number };
 
 export async function getNewCustomerList(
   range: DateRange,
-  options: { segment?: NewCustomerSegment; q?: string; page?: number; pageSize?: number } = {},
+  options: { segment?: NewCustomerSegment; q?: string; page?: number; pageSize?: number; phoneVis?: Visibility } = {},
 ): Promise<NewCustomerList> {
   const pageSize = Math.min(Math.max(Math.trunc(options.pageSize ?? 50) || 50, 10), 200);
   const page = Math.max(Math.trunc(options.page ?? 1) || 1, 1);
@@ -113,7 +124,7 @@ export async function getNewCustomerList(
   const digits = q.replace(/\D/g, '');
   const text = q.replace(/[\\%_]/g, (m) => `\\${m}`).replace(/'/g, "''");
   const search = q
-    ? ` AND (c.full_name ILIKE '%${text}%' OR c.customer_code ILIKE '%${text}%'${digits.length >= 3 ? ` OR c.phone_e164 LIKE '%${digits}%'` : ''})`
+    ? ` AND (c.full_name ILIKE '%${text}%' OR c.customer_code ILIKE '%${text}%'${phoneTerm(digits, q, options.phoneVis)})`
     : '';
   const rows = await query(`
     WITH ${newBuyers(range)}

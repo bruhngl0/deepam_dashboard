@@ -28,6 +28,8 @@ import {
 import { toCsv } from '@/lib/csv';
 import { requireApiUser } from '@/lib/auth';
 import { can, forbidden, PATHS, requestAccess, scopedStoreParam } from '@/lib/access';
+import { requestFields } from '@/lib/fields';
+import { customerRowsFor, dropColumns, hiddenColumns, searchVisFor } from '@/lib/customer-fields';
 
 export const runtime = 'nodejs';
 
@@ -71,6 +73,7 @@ export async function GET(request: Request) {
   // `store` already; this keeps the route safe on its own).
   const grant = requestAccess(request);
   if (!can(grant, PATHS.crm, 'export')) return forbidden('You can view customers but not download them.');
+  const fields = requestFields(request);
   const store = scopedStoreParam(grant, '/api/customers/export', params.getAll('store').join(',') || null);
 
   const filters: Omit<CustomerFilters, 'page' | 'pageSize'> = {
@@ -84,16 +87,18 @@ export async function GET(request: Request) {
     from: parseDateParam(params.get('from')),
     to: parseDateParam(params.get('to')),
     sort: (params.get('sort') as CustomerFilters['sort']) ?? 'sales',
+    searchVis: searchVisFor(fields),
   };
 
-  const rows = await getCustomersForExport(filters);
-
-  const body = toCsv(
+  // Customer fields (OS data visibility): Masked values as on the page, Hidden columns left out.
+  const { rows, restricted } = customerRowsFor(await getCustomersForExport(filters), fields, false);
+  const history = (value: string | number) => (restricted?.history ? 'Restricted' : value);
+  const body = toCsv(...dropColumns(
     HEADERS,
     rows.map((r) => [
       r.customerCode ?? '',
       r.fullName ?? '',
-      formatPhone(r.phoneE164),
+      restricted?.phone ? r.phoneE164 : formatPhone(r.phoneE164),
       r.email ?? '',
       r.area ?? '',
       r.city ?? '',
@@ -106,17 +111,18 @@ export async function GET(request: Request) {
       r.lifecycle,
       r.lifecycleBasis ? (LIFECYCLE_BASIS_LABEL[r.lifecycleBasis] ?? r.lifecycleBasis) : '',
       r.primaryChannel ? (CHANNEL_LABEL[r.primaryChannel] ?? r.primaryChannel) : '',
-      VALUE_TIER_LABEL[r.valueTier],
+      history(VALUE_TIER_LABEL[r.valueTier]),
       r.channels.map((c) => CHANNEL_LABEL[c] ?? c).join('; '),
       r.campaigns.join('; '),
-      r.billCount,
-      r.totalSales,
-      r.firstSaleAt ? formatDateTime(r.firstSaleAt) : '',
+      history(r.billCount),
+      history(r.totalSales),
+      history(r.firstSaleAt ? formatDateTime(r.firstSaleAt) : ''),
       r.firstTouchAt ? formatDateTime(r.firstTouchAt) : '',
       r.touchEstimated ? 'yes' : 'no',
       r.finalRemark ?? '',
     ]),
-  );
+    hiddenColumns(restricted, { name: ['Name'], phone: ['Contact No.'], email: ['Email'], history: ['Value tier', 'Bill count', 'Total sales (INR)', 'First sale at'] }),
+  ));
 
   const stamp = new Date().toISOString().slice(0, 10);
   return new Response(body, {

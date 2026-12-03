@@ -37,6 +37,9 @@ import {
 import { requireUser } from '@/lib/auth';
 import { getCustomerHeader, getCustomerTimeline } from '@/lib/queries/customer-timeline';
 import { CustomerTimeline } from '@/components/customer-timeline';
+import { currentFields, maskEmail, maskName } from '@/lib/fields';
+import { customerFieldsFor, customerPhoneRef, nameOrId, phoneText, timelineFor } from '@/lib/customer-fields';
+import { PhoneShown } from '@/components/phone-shown';
 
 export const dynamic = 'force-dynamic';
 
@@ -152,7 +155,16 @@ export default async function BuyerProfilePage({
     store: one(sp.store) ?? null,
   };
 
-  const [p, timeline] = await Promise.all([getBuyerProfile(buyerId, range), getCustomerTimeline(customer)]);
+  const [p, allEvents, fields] = await Promise.all([getBuyerProfile(buyerId, range), getCustomerTimeline(customer), currentFields()]);
+
+  // Customer fields (OS data visibility): identity masked here on the server, the timeline (a client component)
+  // filtered before it gets it, and with Purchase History not Visible only the non-purchase parts are shown.
+  const { vis, restricted } = customerFieldsFor(fields);
+  const timeline = timelineFor(allEvents, vis.history);
+  const nameOf = (name: string | null) => (restricted ? nameOrId(maskName(name, vis.name), vis.name, customer.customerCode) : name);
+  const phone = restricted?.phone
+    ? <PhoneShown shown={phoneText(customer.phoneE164, vis.phone)} phoneRef={customerPhoneRef(customer.phoneE164, vis.phone, customer.id)} />
+    : formatPhone(customer.phoneE164);
 
   const carried = new URLSearchParams();
   for (const key of ['from', 'to', 'store'] as const) {
@@ -169,16 +181,56 @@ export default async function BuyerProfilePage({
           ← All customers
         </Link>
         <header className="mt-3 mb-6">
-          <h1 className="text-2xl font-semibold tracking-tight text-ink">{orNotProvided(customer.fullName)}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">{orNotProvided(nameOf(customer.fullName))}</h1>
           <p className="tnum mt-1 text-sm text-ink-2">
             {customer.customerCode ? `Customer ID ${customer.customerCode} · ` : customer.leadCode ? `Lead ID ${customer.leadCode} · ` : ''}
-            {formatPhone(customer.phoneE164)}
+            {phone}
             {customer.city && ` · ${customer.city}`}
           </p>
+          {vis.history === 'visible' ? (
           <p className="mt-2 max-w-[80ch] text-sm text-ink-2">
             {carried.toString() ? 'No bill in the selected period.' : 'No bill on record yet.'} Everything else known about them is below.
           </p>
+          ) : vis.history === 'masked' ? <p className="mt-2 text-sm text-ink-muted">Purchase history: Restricted</p> : null}
         </header>
+        <CustomerTimeline events={timeline} />
+      </main>
+    );
+  }
+
+  const email = restricted ? maskEmail(p.email, vis.email) : p.email;
+  const master = (
+        <Finding eyebrow="Customer master" title="Registered customer details">
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="Registered store" value={orNotProvided(p.registeredStore)} />
+            <Field label="City" value={orNotProvided(p.city)} />
+            {vis.email !== 'hidden' && <Field label="Email" value={orNotProvided(email)} />}
+            <Field label="Date of birth" value={formatDate(p.dateOfBirth)} />
+            <Field label="Age" value={orNotProvided(p.age)} />
+            <Field label="Anniversary" value={formatDate(p.anniversary)} />
+            <Field label="GST No" value={orNotProvided(p.gstNo)} />
+            <Field label="PAN No" value={orNotProvided(p.panNo)} />
+          </div>
+        </Finding>
+  );
+
+  // Purchase History not Visible: who they are, their registered details and the non-purchase timeline only.
+  if (vis.history !== 'visible') {
+    return (
+      <main className="mx-auto w-full max-w-[92rem] px-4 py-8 sm:px-6 lg:px-8">
+        <Link href={backHref} className="text-sm font-medium text-accent underline-offset-2 hover:underline">
+          ← All customers
+        </Link>
+        <header className="mt-3 mb-6">
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">{orNotProvided(nameOf(p.fullName))}</h1>
+          <p className="tnum mt-1 text-sm text-ink-2">
+            {p.customerCode && `Customer ID ${p.customerCode} · `}
+            {customer.leadCode && `Lead ID ${customer.leadCode} · `}
+            {phone}
+          </p>
+          {vis.history === 'masked' && <p className="mt-2 text-sm text-ink-muted">Purchase history: Restricted</p>}
+        </header>
+        <div className="grid gap-3 lg:grid-cols-2">{master}</div>
         <CustomerTimeline events={timeline} />
       </main>
     );
@@ -199,12 +251,12 @@ export default async function BuyerProfilePage({
 
       <header className="mt-3 mb-6">
         <h1 className="text-2xl font-semibold tracking-tight text-ink">
-          {orNotProvided(p.fullName)}
+          {orNotProvided(nameOf(p.fullName))}
         </h1>
         <p className="tnum mt-1 text-sm text-ink-2">
           {p.customerCode && `Customer ID ${p.customerCode} · `}
           {customer.leadCode && `Lead ID ${customer.leadCode} · `}
-          {formatPhone(p.phoneE164)}
+          {restricted ? phone : formatPhone(p.phoneE164)}
         </p>
         <p className="mt-2 max-w-[80ch] text-sm text-ink-2">{headline(p)}</p>
         <p className="tnum mt-2 text-xs text-ink-muted">
@@ -270,18 +322,7 @@ export default async function BuyerProfilePage({
 
       <div className="grid gap-3 lg:grid-cols-2">
         {/* ── Customer master ──────────────────────────────────────────── */}
-        <Finding eyebrow="Customer master" title="Registered customer details">
-          <div className="grid grid-cols-2 gap-4">
-            <Field label="Registered store" value={orNotProvided(p.registeredStore)} />
-            <Field label="City" value={orNotProvided(p.city)} />
-            <Field label="Email" value={orNotProvided(p.email)} />
-            <Field label="Date of birth" value={formatDate(p.dateOfBirth)} />
-            <Field label="Age" value={orNotProvided(p.age)} />
-            <Field label="Anniversary" value={formatDate(p.anniversary)} />
-            <Field label="GST No" value={orNotProvided(p.gstNo)} />
-            <Field label="PAN No" value={orNotProvided(p.panNo)} />
-          </div>
-        </Finding>
+        {master}
 
         {/* ── Where and with whom ─────────────────────────────────────── */}
         <Finding
