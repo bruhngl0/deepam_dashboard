@@ -17,6 +17,7 @@ import { button, card, control, eyebrow, primaryButton } from '@/components/ui';
 import { WhatsAppShare } from '@/components/whatsapp-share';
 import { detailsAction, documentsAction, levelAction, rotateLinkAction, statusAction } from '../actions';
 import { ReferralTable } from '../referral-table';
+import { currentOwed } from '@/lib/partners/outstanding-fields';
 import { Avatar, Bar, Callout, Icon, IconTile, Notices, Panel, PartnerBadge, Stat, td, th, tr } from '../ui';
 
 export const dynamic = 'force-dynamic';
@@ -29,7 +30,7 @@ export default async function PartnerPage({ params, searchParams }: { params: Pr
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const p = await getPartner(decodeURIComponent(id));
   if (!p) notFound();
-  const [referrals, rules, linkBase, dashBase, month, months, levels, statuses, outlook, cats] = await Promise.all([
+  const [owed, referrals, rules, linkBase, dashBase, month, months, levels, statuses, outlook, cats] = await Promise.all([currentOwed(),
     listReferrals({ partnerId: p.id, limit: 1000 }), rulesFor(), partnerLinkBase(), partnerDashboardBase(),
     monthProgress(p.id), partnerMonths(p.id), levelHistory(p.id), statusLog(p.id), reviewOutlook(p.id, p.approvedAt), activeCategoryNames()]);
   const issued = ISSUED_STATUSES.includes(p.status);
@@ -166,8 +167,11 @@ export default async function PartnerPage({ params, searchParams }: { params: Pr
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Stat icon="link" tone="info" label="Referred" value={formatNumber(p.referrals)} caption={`${formatNumber(p.registered)} inside the window · ${formatNumber(p.declined)} not accepted`} />
         <Stat icon="bag" tone="good" label="Purchased" value={formatNumber(p.converted)} caption={`${formatCurrency(p.salesValue)} in bills`} />
-        <Stat icon="receipt" tone="wait" label="To validate" value={formatNumber(p.billsToValidate)} highlight={p.billsToValidate > 0} caption={`≈ ${formatCurrency(p.commissionPending)} at their months' rates${p.toVerify ? ` · ${p.toVerify} referral${p.toVerify === 1 ? '' : 's'} to verify` : ''}`} />
-        <Stat icon="wallet" tone="good" label="Commission" value={formatCurrency(p.commissionValidated + p.commissionPaid)} caption={`${formatCurrency(p.commissionPaid)} paid · ${formatCurrency(p.commissionValidated)} to pay`} />
+        {/* Vendor Outstanding (OS data visibility): commission pending and to pay show ₹ •••• (Masked) or are left out (Hidden). */}
+        <Stat icon="receipt" tone="wait" label="To validate" value={formatNumber(p.billsToValidate)} highlight={p.billsToValidate > 0} caption={[owed.vis === 'hidden' ? null : `≈ ${owed.show(formatCurrency(p.commissionPending))} at their months' rates`, p.toVerify ? `${p.toVerify} referral${p.toVerify === 1 ? '' : 's'} to verify` : null].filter(Boolean).join(' · ') || undefined} />
+        {owed.vis === 'hidden'
+          ? <Stat icon="wallet" tone="good" label="Commission paid" value={formatCurrency(p.commissionPaid)} />
+          : <Stat icon="wallet" tone="good" label="Commission" value={owed.show(formatCurrency(p.commissionValidated + p.commissionPaid))} caption={`${formatCurrency(p.commissionPaid)} paid · ${owed.show(formatCurrency(p.commissionValidated))} to pay`} />}
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">

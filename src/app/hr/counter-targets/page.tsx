@@ -15,6 +15,8 @@ import { storeMatches } from '@/lib/store-filter';
 import { formatDate, formatNumber } from '@/lib/format';
 import { button, card, eyebrow, Kpi, KpiGrid, PageHeader, primaryButton, SectionLabel } from '@/components/ui';
 import { copyCounterTargets } from './actions';
+import { MASK } from '@/lib/fields';
+import { currentPerformance } from '@/lib/performance-fields';
 
 export const dynamic = 'force-dynamic';
 
@@ -50,10 +52,15 @@ export default async function CounterTargetsPage({ searchParams }: { searchParam
   const { from, to: end } = monthRange(month);
   const to = end > today ? today : end;
 
-  const [targets, employees, previous, imported, ...sold] = await Promise.all([
-    targetsFor(month), listEmployees(), previousTargetMonth(month), Promise.all(shownStores.map((s) => salesImportedUpTo(s.code))),
+  const [perf, targets, employees, previous, imported, ...sold] = await Promise.all([
+    currentPerformance(), targetsFor(month), listEmployees(), previousTargetMonth(month), Promise.all(shownStores.map((s) => salesImportedUpTo(s.code))),
     ...shownStores.map((s) => soldRows(s.code, from, to)),
   ]);
+  // CRM Performance (OS data visibility): a group's result is its sales assistants' performance. A group the viewer is
+  // on always shows; any other's Sold, progress and status show "Restricted" (Masked) or are left out (Hidden), and
+  // the pieces by counter (which add up to the groups' results) are not shown.
+  const limited = perf.vis !== 'visible';
+  const groupVis = (r: TargetResult) => perf.of(...resolveAssistants(r.assistants, employees).map((a) => (typeof a === 'string' ? null : a.employeeCode)));
   const stores = shownStores.map((s, i) => ({ ...s, rows: sold[i], upTo: imported[i], results: evaluate(targets.filter((t) => t.storeCode === s.code), sold[i]) }));
   // How far this month's figures go: the month's end if sales are imported past it, else the last imported bill date.
   const upToLabel = (d: string | null) => !d || d < from ? `no ${label(month)} sales imported yet` : d >= end ? `every day of ${label(month)}` : formatDate(d);
@@ -105,20 +112,20 @@ export default async function CounterTargetsPage({ searchParams }: { searchParam
             <div className="flex-1"><SectionLabel>{s.name} · sales up to {upToLabel(s.upTo)}</SectionLabel></div>
             <Link data-edit href={`/hr/counter-targets/edit?store=${s.code}&month=${month}`} className={button}>{s.results.length ? 'Edit targets' : 'Set targets'}</Link>
           </div>
-          {s.results.length > 0 && (
+          {s.results.length > 0 && (() => { const results = s.results.map((r) => ({ r, vis: groupVis(r) })); const figures = perf.vis !== 'hidden' || results.some((x) => x.vis === 'visible'); return (
             <div className={`${card} overflow-hidden`}>
               <div className="overflow-x-auto">
                 <table className="w-full border-collapse text-sm" style={{ minWidth: '62rem' }}>
                   <thead><tr className={eyebrow}>
-                    {['Counters', 'Sales assistants', 'Target 1', 'Target 2', 'Sold', 'Progress', ''].map((h, i) =>
+                    {['Counters', 'Sales assistants', 'Target 1', 'Target 2', ...(figures ? ['Sold', 'Progress', ''] : [])].map((h, i) =>
                       <th key={i} scope="col" className={`whitespace-nowrap px-3 py-3 font-bold ${i >= 2 && i <= 4 ? 'text-right' : 'text-left'}`}>{h}</th>)}
                   </tr></thead>
                   <tbody>
-                    {s.results.map((r) => (
+                    {results.map(({ r, vis }) => (
                       <tr key={r.id} className="border-t border-grid align-top hover:bg-inset/50">
                         <th scope="row" className="px-3 py-2.5 text-left font-medium text-ink">
                           {r.codes}
-                          {r.byCode.length > 0 && <span className="block text-xs font-normal text-ink-muted">{r.byCode.map(([c, q]) => `${c.padStart(2, '0')}: ${formatNumber(q)}`).join(' · ')}</span>}
+                          {vis === 'visible' && r.byCode.length > 0 && <span className="block text-xs font-normal text-ink-muted">{r.byCode.map(([c, q]) => `${c.padStart(2, '0')}: ${formatNumber(q)}`).join(' · ')}</span>}
                         </th>
                         <td className="px-3 py-2.5 text-ink-2">
                           {resolveAssistants(r.assistants, employees).map((a, i) => <span key={i}>{i > 0 && ', '}{typeof a === 'string'
@@ -128,25 +135,27 @@ export default async function CounterTargetsPage({ searchParams }: { searchParam
                         </td>
                         <td className="tnum px-3 py-2.5 text-right text-ink-2">{formatNumber(r.target1)}</td>
                         <td className="tnum px-3 py-2.5 text-right text-ink-2">{r.target2 === null ? '—' : formatNumber(r.target2)}</td>
-                        <td className="tnum px-3 py-2.5 text-right text-lg font-semibold text-ink">{formatNumber(r.sold)}</td>
-                        <td className="px-3 py-3.5"><Bar r={r} /></td>
-                        <td className="px-3 py-2.5"><Status r={r} /></td>
+                        {figures && <>
+                          <td className="tnum px-3 py-2.5 text-right text-lg font-semibold text-ink">{vis === 'visible' ? formatNumber(r.sold) : vis === 'masked' ? MASK.restricted : ''}</td>
+                          <td className="px-3 py-3.5">{vis === 'visible' && <Bar r={r} />}</td>
+                          <td className="px-3 py-2.5">{vis === 'visible' ? <Status r={r} /> : vis === 'masked' ? <span className="text-xs text-ink-muted">{MASK.restricted}</span> : null}</td>
+                        </>}
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
             </div>
-          )}
+          ); })()}
           {!s.results.length && targets.length > 0 && <p className="text-sm text-ink-muted">No targets set for {s.name} this month.</p>}
-          <details className={`${card} px-4 py-3 text-sm`}>
+          {!limited && <details className={`${card} px-4 py-3 text-sm`}>
             <summary className="cursor-pointer font-medium text-ink-2">Pieces sold at every {s.name} counter in {label(month)}</summary>
             {s.rows.length ? (
               <div className="mt-3 grid grid-cols-3 gap-x-6 gap-y-1 sm:grid-cols-6 lg:grid-cols-10">
                 {piecesByCode(s.rows).map(([c, q]) => <div key={c} className="tnum flex justify-between gap-2"><span className="text-ink-muted">{c === '—' ? 'No code' : c.padStart(2, '0')}</span><span className="text-ink">{formatNumber(q)}</span></div>)}
               </div>
             ) : <p className="mt-2 text-ink-muted">No sales imported for this month yet.</p>}
-          </details>
+          </details>}
         </section>
       ))}
 

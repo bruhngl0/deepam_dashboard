@@ -15,13 +15,15 @@ import { button, control, primaryButton } from '@/components/ui';
 import { settlementAction } from '../../program-actions';
 import { ByField, Callout, Notices, Panel, PartnerHeader, td, th, tr } from '../../ui';
 import { SettlementBadge } from '../status';
+import { currentOwed, type Owed } from '@/lib/partners/outstanding-fields';
 
 export const dynamic = 'force-dynamic';
 
-const Row = ({ label, value, strong = false, note }: { label: string; value: number; strong?: boolean; note?: string }) => (
+/** `owed`: an amount still owed (Vendor Outstanding): ₹ •••• when Masked, the row left out when Hidden. */
+const Row = ({ label, value, strong = false, note, owed }: { label: string; value: number; strong?: boolean; note?: string; owed?: Owed }) => (owed?.vis === 'hidden' ? null :
   <div className={`flex items-baseline justify-between gap-4 border-t border-grid py-2 first:border-t-0 ${strong ? 'font-semibold text-ink' : 'text-ink-2'}`}>
     <span>{label}{note && <span className="ml-2 text-xs font-normal text-ink-muted">{note}</span>}</span>
-    <span className={`tnum ${value < 0 ? 'text-red-700 dark:text-red-300' : ''}`}>{formatCurrency(value)}</span>
+    <span className={`tnum ${value < 0 && (!owed || owed.vis === 'visible') ? 'text-red-700 dark:text-red-300' : ''}`}>{owed ? owed.show(formatCurrency(value)) : formatCurrency(value)}</span>
   </div>
 );
 
@@ -40,7 +42,10 @@ export default async function SettlementPage({ params, searchParams }: { params:
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const s = await settlement(Number(id));
   if (!s) notFound();
-  const [pays, adjs, collabs] = await Promise.all([payments(s.id), adjustments({ settlementId: s.id }), collaborations(s.partnerId)]);
+  const [pays, adjs, collabs, owed] = await Promise.all([payments(s.id), adjustments({ settlementId: s.id }), collaborations(s.partnerId), currentOwed()]);
+  // Vendor Outstanding (OS data visibility): opening and closing balances, net payable and what is outstanding show
+  // ₹ •••• (Masked) or are left out (Hidden); the payment form then starts empty.
+  const seesOwed = owed.vis === 'visible';
   const back = `/partners/settlements/${s.id}`;
   const outstanding = Math.round((s.net - s.paid) * 100) / 100;
   return (
@@ -54,7 +59,7 @@ export default async function SettlementPage({ params, searchParams }: { params:
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <Panel title="Statement" icon="receipt">
-          <Row label="Opening balance" value={s.opening} note="carried from the last statement" />
+          <Row label="Opening balance" value={s.opening} note="carried from the last statement" owed={owed} />
           <div className="flex items-baseline justify-between gap-4 border-t border-grid py-2 text-ink-2">
             <span>Eligible sales <span className="ml-2 text-xs text-ink-muted">net of GST and returns{s.thresholdSales !== s.eligibleSales ? ` · ${formatCurrency(s.thresholdSales)} count towards the slab` : ''}</span></span>
             <span className="tnum">{formatCurrency(s.eligibleSales)}</span>
@@ -68,9 +73,9 @@ export default async function SettlementPage({ params, searchParams }: { params:
           <Row label="Adjustments" value={s.adjustments} note="returns after settlement, corrections" />
           <Row label="Gross" value={s.gross + s.adjustments} strong />
           <Row label={`TDS ${s.tdsPercent}%`} value={-s.tds} note={s.tdsBase ? `on ${formatCurrency(s.tdsBase)}` : 'below the annual threshold'} />
-          <Row label="Net payable" value={s.net} strong />
+          <Row label="Net payable" value={s.net} strong owed={owed} />
           <Row label="Paid" value={-s.paid} />
-          <Row label="Closing balance" value={s.closing} strong note={s.status === 'verified' ? 'carried to the next statement' : undefined} />
+          <Row label="Closing balance" value={s.closing} strong note={s.status === 'verified' ? 'carried to the next statement' : undefined} owed={owed} />
         </Panel>
 
         <div className="space-y-6">
@@ -79,12 +84,12 @@ export default async function SettlementPage({ params, searchParams }: { params:
               {s.status === 'pending_verification' && <><p className="text-ink-2">Accounts check the bills and amounts, then verify. Verified statements no longer change.</p><Form id={s.id} back={back} what="verify" label="Verify" /></>}
               {s.status === 'pending_approval' && <><p className="text-ink-2">Verified by {s.verifiedBy}. Management approve (someone other than who verified).</p><Form id={s.id} back={back} what="approve" label="Approve" />
                 <Form id={s.id} back={back} what="reopen" label="Send back" tone="plain"><input name="reason" required placeholder="Why" className={`${control} w-40 py-1`} /></Form></>}
-              {s.status === 'verified' && <><p className="text-ink-2">Nothing to pay this month: the balance of {formatCurrency(s.closing)} carries forward.</p><Form id={s.id} back={back} what="reopen" label="Send back" tone="plain"><input name="reason" required placeholder="Why" className={`${control} w-40 py-1`} /></Form></>}
+              {s.status === 'verified' && <><p className="text-ink-2">{seesOwed ? <>Nothing to pay this month: the balance of {formatCurrency(s.closing)} carries forward.</> : owed.vis === 'masked' ? <>Nothing to pay this month: the balance of {owed.show('')} carries forward.</> : 'Nothing to pay this month: the balance carries forward.'}</p><Form id={s.id} back={back} what="reopen" label="Send back" tone="plain"><input name="reason" required placeholder="Why" className={`${control} w-40 py-1`} /></Form></>}
               {(s.status === 'approved' || s.status === 'partially_paid') && <>
-                <p className="text-ink-2">Approved by {s.approvedBy}. {formatCurrency(outstanding)} outstanding.</p>
+                <p className="text-ink-2">{seesOwed ? <>Approved by {s.approvedBy}. {formatCurrency(outstanding)} outstanding.</> : <>Approved by {s.approvedBy}.{owed.vis === 'masked' ? ` ${owed.show('')} outstanding.` : ''}</>}</p>
                 {!s.documentsComplete && <p className="text-amber-700 dark:text-amber-300">Collect the partner&rsquo;s documents before paying.</p>}
                 <Form id={s.id} back={back} what="pay" label="Record payment">
-                  <input name="amount" type="number" step="0.01" min="0.01" max={outstanding} defaultValue={outstanding} required aria-label="Amount" className={`${control} w-32 py-1`} />
+                  <input name="amount" type="number" step="0.01" min="0.01" max={seesOwed ? outstanding : undefined} defaultValue={seesOwed ? outstanding : undefined} required aria-label="Amount" className={`${control} w-32 py-1`} />
                   <input name="paidOn" type="date" aria-label="Paid on" className={`${control} py-1`} />
                   <input name="reference" required maxLength={120} placeholder="UTR / cheque no." aria-label="Payment reference" className={`${control} w-40 py-1`} />
                 </Form>

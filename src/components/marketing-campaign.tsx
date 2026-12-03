@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import type { CampaignReport } from '@/lib/marketing/campaign-report-store';
+import type { CampaignReportShown as CampaignReport } from '@/lib/marketing/gross-profit-fields';
 import { button, card, Field, input, money, primary } from './marketing-shared';
 import { BASE_PATH } from '@/lib/base-path';
 
@@ -88,10 +88,11 @@ export function MarketingCampaign({ campaign }: { campaign: string }) {
       { label: 'Total investment', value: money(k.investment), note: 'Marketing spend + exhibition expense' },
       { label: 'Cost per lead', value: rupees(k.costPerLead), note: 'Marketing spend ÷ leads' },
     ] },
-    { title: 'Profit', items: [
-      { label: 'Gross profit', value: rupees(k.grossProfit), note: `Sales less purchase value of the items sold${k.billsWithoutCost ? ` · ${count(k.billsWithoutCost)} bills without a cost left out` : ''}` },
-      { label: 'Gross profit percentage', value: pct(k.grossProfitShare), note: 'Gross profit ÷ sales of those bills' },
-    ] },
+    // Marketing Gross Profit (OS data visibility): the server sends no figures when it is not Visible.
+    ...(report.restricted?.grossProfit === 'hidden' ? [] : [{ title: 'Profit', items: [
+      { label: 'Gross profit', value: report.restricted?.grossProfit === 'masked' ? '₹ ••••' : rupees(k.grossProfit), note: `Sales less purchase value of the items sold${k.billsWithoutCost ? ` · ${count(k.billsWithoutCost)} bills without a cost left out` : ''}` },
+      { label: 'Gross profit percentage', value: report.restricted?.grossProfit === 'masked' ? '••%' : pct(k.grossProfitShare), note: 'Gross profit ÷ sales of those bills' },
+    ] }]),
   ];
 
   return <main className="mx-auto w-full max-w-[92rem] space-y-6 px-4 py-8 sm:px-6 lg:px-8">
