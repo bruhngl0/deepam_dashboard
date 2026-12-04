@@ -1,5 +1,5 @@
 import type { Desk } from './sales-pass';
-import { getDriverCaller, getSalespersonByEmployeeNumber, isDriverCaller, type Salesperson } from './salespeople';
+import { getDriverCaller, getSalespersonByEmployeeNumber, type Salesperson } from './salespeople';
 import type { SalesSession } from './sales-session';
 
 /*
@@ -17,20 +17,15 @@ const slugOf = (name: string, emp: string) => name.toLowerCase().replace(/[^a-z0
 export function deskPerson(session: SalesSession | undefined): DeskPerson | undefined {
   if (!session) return undefined;
   const emp = session.employeeNumber.toUpperCase();
-  if (!session.desk) {
-    // A session from before Auth Control: the CRM's lists decide, as they did.
-    const salesperson = getSalespersonByEmployeeNumber(emp);
-    if (salesperson) return { ...salesperson, driversOnly: false };
-    const caller = getDriverCaller(emp);
-    return caller ? { ...caller, driversOnly: true } : undefined;
-  }
+  // Only Auth Control (the OS pass) gives a desk; a session from before it opens none.
+  if (!session.desk) return undefined;
   const known = getSalespersonByEmployeeNumber(emp) ?? getDriverCaller(emp);
   const name = known?.name ?? session.name ?? emp;
   return { employeeNumber: emp, name, slug: known?.slug ?? slugOf(name, emp), driversOnly: session.desk === 'drivers' };
 }
 
-/** Drivers list only: from the session's desk, or the old list for a session from before Auth Control. */
-export const driversOnly = (session: SalesSession) => (session.desk ? session.desk === 'drivers' : isDriverCaller(session.employeeNumber));
+/** Drivers list only: from the session's desk. */
+export const driversOnly = (session: SalesSession) => session.desk !== 'sales';
 
 type Answer = { desk: Desk | null; at: number };
 const g = globalThis as unknown as { deskAccessCache?: Map<string, Answer> };
@@ -69,11 +64,11 @@ export async function currentDesk(employeeNumber: string, now = Date.now()): Pro
 
 /**
  * Whether a desk session still stands: its desk is still given in Auth Control. A session from before Auth Control
- * (no desk on it) stands as before. When the OS can't be asked, the session stands (it was valid at sign-in, and
+ * (no desk on it) does not stand. When the OS can't be asked, the session stands (it was valid at sign-in, and
  * lasts at most 12 hours), so an OS outage doesn't stop the desks.
  */
 export async function sessionStillValid(session: SalesSession, now = Date.now()) {
-  if (!session.desk) return true;
+  if (!session.desk) return false;
   const desk = await currentDesk(session.employeeNumber, now);
   return desk === 'unknown' || desk === session.desk;
 }
