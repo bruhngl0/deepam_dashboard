@@ -134,7 +134,7 @@ export function NavTabs({ hide = [] }: { hide?: readonly string[] } = {}) {
 
   return (
     <nav aria-label="Sections" className="flex items-center gap-1 overflow-x-auto">
-      {tabs.filter((tab) => !hide.includes(tab.href)).map((tab) => {
+      {tabs.filter((tab) => !hide.includes(tab.href) && !(tab.href === goTo(PEER_URLS.vendor) && hide.includes('/vendor'))).map((tab) => {
         // A detail route under a tab still belongs to that tab — `/crm/buyers/91`
         // must keep Buyers lit. Exact match alone would drop the highlight the
         // moment someone opened a profile. The module roots (`/crm`, `/vendor`)

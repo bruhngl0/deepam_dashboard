@@ -175,3 +175,20 @@ describe('pages (owner, 4 Dec 2026)', () => {
     expect(decide(g, '/crm', 'GET')).toMatchObject({ ok: false, redirect: '/crm/buyers' });
   });
 });
+
+describe('Vendor Intelligence pages in the CRM (owner, 4 Dec 2026)', () => {
+  it('maps each /vendor route to its page', () => {
+    expect(pageOf('/vendor')).toBe(PAGES.vOverview);
+    expect(pageOf('/vendor/customer-insights')).toBe(PAGES.vCustomerHub);
+    expect(pageOf('/api/import/vendor-stock/commit')).toBe(PAGES.vImport);
+  });
+  it('one page only: others go to it; with an older OS the module covers every page', () => {
+    const one = { [PAGES.vDemand]: { view: null } };
+    expect(decide(one, '/vendor/demand', 'GET')).toMatchObject({ ok: true });
+    expect(decide(one, '/vendor/vendors', 'GET')).toMatchObject({ ok: false, redirect: '/vendor/demand' });
+    expect(decide(one, '/api/import/vendor-stock/commit', 'POST')).toMatchObject({ ok: false });
+    const old = { 'deepambyananta/vendorintelligence': { view: null, edit: null } };
+    expect(decide(old, '/vendor/import', 'GET')).toMatchObject({ ok: true });
+    expect(can(old, PAGES.vImport, 'edit')).toBe(true);
+  });
+});

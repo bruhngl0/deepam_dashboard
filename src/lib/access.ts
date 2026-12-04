@@ -52,6 +52,11 @@ export const PAGES = {
   ptOverview: 'anantapartners/partners/overview', ptPartners: 'anantapartners/partners/partners', ptReferrals: 'anantapartners/partners/referrals',
   ptControls: 'anantapartners/partners/controls', ptSettlements: 'anantapartners/partners/settlements', ptPrograms: 'anantapartners/partners/programs',
   ptRules: 'anantapartners/partners/rules',
+  // Vendor Intelligence's pages in the CRM; its catalog and import also live in the Vendor Intelligence app.
+  vOverview: 'deepambyananta/vendorintelligence/overview', vVendors: 'deepambyananta/vendorintelligence/vendors',
+  vPurchases: 'deepambyananta/vendorintelligence/purchases', vPerformance: 'deepambyananta/vendorintelligence/performance',
+  vCustomerHub: 'deepambyananta/vendorintelligence/customerhub', vDemand: 'deepambyananta/vendorintelligence/demand',
+  vImport: 'deepambyananta/vendorintelligence/import',
 } as const;
 export type PagePath = (typeof PAGES)[keyof typeof PAGES];
 
@@ -70,6 +75,10 @@ export const PAGE_INFO: Record<PagePath, { href: string; name: string }> = {
   [PAGES.ptReferrals]: { href: '/partners/referrals', name: 'Referrals' }, [PAGES.ptControls]: { href: '/partners/controls', name: 'Controls' },
   [PAGES.ptSettlements]: { href: '/partners/settlements', name: 'Settlements' }, [PAGES.ptPrograms]: { href: '/partners/programs', name: 'Programs' },
   [PAGES.ptRules]: { href: '/partners/rules', name: 'Rules' },
+  [PAGES.vOverview]: { href: '/vendor', name: 'Overview' }, [PAGES.vVendors]: { href: '/vendor/vendors', name: 'Vendors' },
+  [PAGES.vPurchases]: { href: '/vendor/purchases', name: 'Purchases' }, [PAGES.vPerformance]: { href: '/vendor/performance', name: 'Performance' },
+  [PAGES.vCustomerHub]: { href: '/vendor/customer-insights', name: 'Customer hub' }, [PAGES.vDemand]: { href: '/vendor/demand', name: 'Demand' },
+  [PAGES.vImport]: { href: '/vendor/import', name: 'Import' },
 };
 
 const ALL_PAGES = Object.values(PAGES) as PagePath[];
@@ -246,6 +255,13 @@ export function pageOf(pathname: string, section?: string | null): PagePath | nu
   if (under(pathname, '/partners/rules')) return PAGES.ptRules;
   if (pathname === '/partners') return PAGES.ptOverview;
   if (under(pathname, '/partners')) return PAGES.ptPartners; // the list and each partner's page
+  if (under(pathname, '/vendor/vendors')) return PAGES.vVendors;
+  if (under(pathname, '/vendor/purchases')) return PAGES.vPurchases;
+  if (under(pathname, '/vendor/performance')) return PAGES.vPerformance;
+  if (under(pathname, '/vendor/customer-insights')) return PAGES.vCustomerHub;
+  if (under(pathname, '/vendor/demand')) return PAGES.vDemand;
+  if (under(pathname, '/vendor/import', '/api/import/vendor-stock')) return PAGES.vImport;
+  if (pathname === '/vendor') return PAGES.vOverview;
   return null;
 }
 

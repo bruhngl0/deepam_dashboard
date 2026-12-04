@@ -10,12 +10,12 @@
 
 import { VendorStockImportForm } from '@/components/vendor-stock-import-form';
 import { requireUser } from '@/lib/auth';
-import { can, currentAccess, PATHS } from '@/lib/access';
+import { can, currentAccess, PAGES } from '@/lib/access';
 import { NoAccess } from '@/components/no-access';
 
 export default async function VendorImportPage() {
   await requireUser();
-  if (!can(await currentAccess(), PATHS.vendor, 'edit')) {
+  if (!can(await currentAccess(), PAGES.vImport, 'edit')) {
     return <NoAccess title="Vendor import">Your access lets you view Vendor Intelligence but not import into it. Ask an admin in Auth Control if you need to.</NoAccess>;
   }
 
