@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { BASE_PATH, PEER_URLS } from '@/lib/base-path';
-import { gateAccess, osFields, osGrant, osSubject, siteGate, type GateConfig, type GateModule, type OsFields } from '@/lib/site-gate';
+import { gateAccess, osFields, osGrant, osSignedIn, osSubject, siteGate, type GateConfig, type GateModule, type OsFields } from '@/lib/site-gate';
 import { FIELDS_HEADER, USER_HEADER } from '@/lib/fields';
 import { ACCESS_HEADER, cleanAccess, decide, PAGE_HEADER, scopedStoreParam, serializeAccess } from '@/lib/access';
 import { OVERVIEW_ACCESS_HEADER } from '@/lib/overview/modules';
@@ -64,11 +64,14 @@ const SALES_APIS = ['/api/marketing/dataset', '/api/marketing/calls'];
 // Where the calling desk lives. Someone signed in on the sales login sees only this.
 const SALES_DESK = '/sales/workspace';
 
+/** The calling desk and what it loads. */
+const deskPath = (pathname: string) => under(pathname, '/sales') || SALES_APIS.includes(pathname) || under(pathname, '/api/health');
+
 /**
- * A request from someone signed in on the sales login (an employee's calling desk): they may open their desk and
- * what it loads, and nothing else. The hub, every module, every other API and the password form send them back to
- * the desk, even when the browser also holds a module password or the Hemparshwa admin's login: to get back to
- * everything, sign out of the desk.
+ * A request from someone signed in to a calling desk. Someone whose only access is the desk (Hemparshwa OS ended
+ * their OS sign-in when it sent them here) may open the desk and what it loads, and nothing else, even when the
+ * browser also holds a module password. Someone who opened the desk from a module card still has their OS sign-in:
+ * every other page is theirs as Module Access says (owner, 4 Dec 2026: "remove older rules").
  */
 async function salesLock(req: NextRequest) {
   const session = await verifySalesSession(req.cookies.get(SALES_SESSION_COOKIE)?.value);
@@ -89,6 +92,7 @@ async function salesLock(req: NextRequest) {
   }
   // A driver caller's desk loads only /sales/api/drivers; the lead APIs are for salespeople.
   if (under(pathname, '/sales') || (SALES_APIS.includes(pathname) && !driversOnly(session)) || under(pathname, '/api/health')) return null;
+  if (!deskPath(pathname) && (await osSignedIn(req, gate))) return null;
   if (under(pathname, '/api')) return NextResponse.json({ error: 'The calling desk login opens the calling desk only.' }, { status: 403 });
   return NextResponse.redirect(desk, { status: 303, headers: { 'Cache-Control': 'no-store' } });
 }
@@ -151,7 +155,7 @@ export default async function proxy(req: NextRequest) {
   if (locked) return locked;
   // Someone on a calling-desk login is not signed in from their OS session: the desk keeps working exactly as before
   // (the APIs it loads stay limited to that person).
-  const onDesk = !!(await verifySalesSession(req.cookies.get(SALES_SESSION_COOKIE)?.value));
+  const onDesk = !!(await verifySalesSession(req.cookies.get(SALES_SESSION_COOKIE)?.value)) && deskPath(req.nextUrl.pathname);
   const gated = await siteGate(req, gate, { next: (grant, fields, sub) => admit(req, headers, grant, fields, sub), os: !onDesk });
   if (!gated) {
     // The Overview shows a module's figures only to someone signed in to that module.

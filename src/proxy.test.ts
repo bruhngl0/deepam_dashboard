@@ -11,7 +11,8 @@ const request = (path: string, headers: HeadersInit = {}) =>
 
 async function hit(path: string, sales: boolean, employee = 'DBYA0012') {
   const headers = new Headers();
-  if (sales) headers.set('cookie', `${SALES_SESSION_COOKIE}=${await salesSessionToken(employee)}`);
+  // Desks come from Auth Control (the OS pass): Ravi has the Drivers desk, everyone else here the Sales desk.
+  if (sales) headers.set('cookie', `${SALES_SESSION_COOKIE}=${await salesSessionToken(employee, employee === 'DBYA0099' ? 'drivers' : 'sales', 'Test')}`);
   return proxy(request(path, headers));
 }
 const lockedTo = (res: Response) => (res.status === 303 ? new URL(res.headers.get('location')!).pathname : null);
@@ -83,13 +84,30 @@ describe('one sign-in from the OS session', () => {
     expect(res.headers.getSetCookie().every((c) => c.includes('Max-Age=600;'))).toBe(true);
   });
 
-  it('keeps a calling-desk login on the desk, its APIs limited to that person, without asking OS', async () => {
-    const cookie = `${SALES_SESSION_COOKIE}=${await salesSessionToken('DBYA0012')}; hos-session=tok`;
+  it('keeps a desk-only login on the desk (the OS ended their OS sign-in), its APIs limited to that person', async () => {
+    fetchMock.mockResolvedValue(Response.json({ signedIn: false }));
+    const cookie = `${SALES_SESSION_COOKIE}=${await salesSessionToken('DBYA0012', 'sales', 'Test')}; hos-session=tok`;
     expect(lockedTo(await proxy(request('/hr', { cookie })))).toBe(`${BASE_PATH}/sales/workspace`);
     const api = await proxy(request('/api/marketing/dataset', { cookie }));
     expect(api.headers.get('x-middleware-request-x-deepam-sales-only')).toBe('DBYA0012');
     expect(api.headers.getSetCookie()).toEqual([]);
-    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('lets someone who opened the desk from a module card into their other modules (Module Access decides)', async () => {
+    const cookie = `${SALES_SESSION_COOKIE}=${await salesSessionToken('DBYA0012', 'sales', 'Test')}; hos-session=tok`;
+    const res = await proxy(request('/hr', { cookie }));
+    expect(res.status).toBe(303);
+    expect(new URL(res.headers.get('location')!).pathname).toBe(`${BASE_PATH}/hr`);
+    // The desk itself still works on the desk login, limited to that person.
+    const api = await proxy(request('/api/marketing/dataset', { cookie }));
+    expect(api.headers.get('x-middleware-request-x-deepam-sales-only')).toBe('DBYA0012');
+  });
+
+  it('opens no desk for a session from before Auth Control (no desk on it)', async () => {
+    fetchMock.mockResolvedValue(Response.json({ signedIn: false }));
+    const cookie = `${SALES_SESSION_COOKIE}=${await salesSessionToken('DBYA0012')}`;
+    const res = await proxy(request('/sales/workspace', { cookie }));
+    expect(res.headers.getSetCookie().some((c) => c.startsWith(`${SALES_SESSION_COOKIE}=;`))).toBe(true);
   });
 });
 

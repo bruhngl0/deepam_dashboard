@@ -539,6 +539,12 @@ async function osSignIn(req: NextRequest, cfg: GateConfig, need: GateModule | 'a
   return withCookies(cfg, redirect(req, cfg, pathname + search), cookies);
 }
 
+/** Whether this request carries a live Hemparshwa OS sign-in (hos-session) that the OS still answers for. */
+export async function osSignedIn(req: NextRequest, cfg: GateConfig): Promise<boolean> {
+  const token = req.cookies.get(OS_SESSION_COOKIE)?.value;
+  return !!cfg.osApp && !!token && !!(await osAnswer(token, cfg.osApp));
+}
+
 /** The module keys this visitor is signed in to, plus `admin` for the Hemparshwa admin. */
 export async function gateAccess(req: NextRequest, cfg: GateConfig): Promise<string[]> {
   if ((await adminSession(req)) || process.env.NODE_ENV !== 'production') return ['admin'];
