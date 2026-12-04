@@ -152,6 +152,17 @@ describe('what someone signed in from their OS session may do (phase 3c)', () =>
     expect(JSON.parse(sent(page)!)).toMatchObject({ 'deepambyananta/hr': { view: null } });
   });
 
+  it('follows a change in Auth Control within a minute, not when the 10-minute cookie runs out', async () => {
+    const cookie = `${await signIn()}; hos-session=tok`;
+    expect((await proxy(request('/hr', { cookie }))).status).toBe(200);
+    // HR taken away in the OS; a minute later (the remembered answer has gone) the same cookies no longer open it.
+    const rest = Object.fromEntries(Object.entries(access).filter(([k]) => k !== 'deepambyananta/hr'));
+    fetchMock.mockResolvedValue(Response.json({ signedIn: true, sub: 'DBYA0077', name: 'V O', admin: false, mods: ['customer', 'marketing', 'overview'], logins: [], access: { ...rest, 'deepambyananta/hr': {} } }));
+    clearOsSessionCache();
+    const res = await proxy(request('/hr', { cookie }));
+    expect(res.status).not.toBe(200);
+  });
+
   it('refuses the very first API write too (signed in from OS on that request)', async () => {
     const res = await proxy(new NextRequest(new URL(`${BASE_PATH}/api/marketing/campaign-report`, 'http://localhost:3000'), { method: 'PUT', headers: { cookie: 'hos-session=tok' }, nextConfig: { basePath: BASE_PATH } }));
     expect(res.status).toBe(403);

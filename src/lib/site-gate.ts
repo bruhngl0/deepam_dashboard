@@ -293,6 +293,20 @@ async function readOsSigned<T extends { exp: number }>(value: string | null | un
 
 const osGrantCookie = (req: NextRequest) => readOsSigned<OsGrantClaims>(req.cookies.get(OS_GRANT_COOKIE)?.value);
 
+/**
+ * The access cookie, with what Hemparshwa OS says the same person may do now (asked at most once a minute, osAnswer):
+ * a change in Auth Control reaches this app within a minute, not when the 10-minute cookie runs out (owner, 4 Dec
+ * 2026). When OS can't be asked, or answers for someone else, the cookie stands as it was.
+ */
+async function freshGrant(req: NextRequest, app: string | undefined): Promise<OsGrantClaims | null> {
+  const grant = await osGrantCookie(req);
+  const token = req.cookies.get(OS_SESSION_COOKIE)?.value;
+  if (!grant || !app || !token) return grant;
+  const answer = await osAnswer(token, app);
+  if (!answer || answer.admin || answer.access === undefined || (grant.sub && answer.sub !== grant.sub)) return grant;
+  return { ...grant, a: answer.access, f: Object.keys(answer.fields).length ? answer.fields : undefined };
+}
+
 /** An OS-minted module cookie counts only for its module and while the access cookie of the same grant is there. */
 async function osModuleValid(req: NextRequest, m: GateModule, cookie: string) {
   const claims = await readOsSigned<OsModuleClaims>(cookie.slice(OS_MARK.length));
@@ -310,21 +324,21 @@ export async function osGrant(req: NextRequest, cfg: GateConfig): Promise<unknow
   const need = cfg.moduleFor(req.nextUrl.pathname);
   if (!need) return null;
   for (const m of need === 'any' ? cfg.modules : [need]) if (await passwordSignedIn(req, m)) return null;
-  const grant = await osGrantCookie(req);
+  const grant = await freshGrant(req, cfg.osApp);
   return grant ? grant.a ?? {} : null;
 }
 
 /** Who this request is, from its OS grant (same conditions as osGrant): the OS user id, or null when not limited. */
 export async function osSubject(req: NextRequest, cfg: GateConfig): Promise<string | null> {
   if ((await osGrant(req, cfg)) === null) return null;
-  const sub = (await osGrantCookie(req))?.sub;
+  const sub = (await freshGrant(req, cfg.osApp))?.sub;
   return typeof sub === 'string' && sub ? sub : null;
 }
 
 /** This request's data visibility from its OS grant (same conditions as osGrant): {} when not limited or no rules. */
 export async function osFields(req: NextRequest, cfg: GateConfig): Promise<OsFields> {
   if ((await osGrant(req, cfg)) === null) return {};
-  return osFieldsOf((await osGrantCookie(req))?.f);
+  return osFieldsOf((await freshGrant(req, cfg.osApp))?.f);
 }
 
 /** A pass, minted by Hemparshwa's /go or by another Deepam app's GO_PATH: one minute, for this app only. */
