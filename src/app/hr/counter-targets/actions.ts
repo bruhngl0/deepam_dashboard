@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { requireUser } from '@/lib/auth';
-import { PATHS, requireCan } from '@/lib/access';
+import { PAGES, requireCan } from '@/lib/access';
 import { parseRules, RuleError } from '@/lib/hr/counter-rules';
 import { copyTargets, isTargetStore, MONTH, saveTargets, type TargetInput } from '@/lib/hr/counter-targets';
 
@@ -17,7 +17,7 @@ const count = (v: FormDataEntryValue | null) => {
 
 export async function saveCounterTargets(form: FormData) {
   await requireUser();
-  await requireCan(PATHS.hr, 'edit', undefined, 'You can view HR but not change it.');
+  await requireCan(PAGES.hrCounterTargets, 'edit', undefined, 'You can view HR but not change it.');
   const store = String(form.get('store')), month = String(form.get('month'));
   if (!isTargetStore(store) || !MONTH.test(month)) throw new Error('Unknown store or month');
   const back = `/hr/counter-targets/edit?store=${store}&month=${month}`;
@@ -45,7 +45,7 @@ export async function saveCounterTargets(form: FormData) {
 
 export async function copyCounterTargets(form: FormData) {
   await requireUser();
-  await requireCan(PATHS.hr, 'edit', undefined, 'You can view HR but not change it.');
+  await requireCan(PAGES.hrCounterTargets, 'edit', undefined, 'You can view HR but not change it.');
   const from = String(form.get('from')), to = String(form.get('to'));
   if (!MONTH.test(from) || !MONTH.test(to)) throw new Error('Unknown month');
   await copyTargets(from, to);

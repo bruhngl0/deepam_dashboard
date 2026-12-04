@@ -13,6 +13,8 @@
  */
 
 export const ACCESS_HEADER = 'x-hem-access';
+/** The tree path of the page a request belongs to (pages below), set by the proxy for limited people only. */
+export const PAGE_HEADER = 'x-hem-page';
 
 export type Action = 'view' | 'edit' | 'approve' | 'export';
 /** Per action: null = every location, a list = those OS location ids only. A missing action is not allowed. */
@@ -35,6 +37,62 @@ export const PATHS = {
   partners: 'anantapartners/partners',
 } as const;
 export type TreePath = (typeof PATHS)[keyof typeof PATHS];
+
+/**
+ * Each module's pages (OS registry submodules, owner 4 Dec 2026): the header tabs. A permission on the module covers
+ * every page; one on a page covers that page only. Before OS sent pages, a page took its module's access (nodeOf).
+ */
+export const PAGES = {
+  crmHome: 'deepambyananta/crm/home', crmCustomers: 'deepambyananta/crm/customers', crmInsights: 'deepambyananta/crm/insights',
+  crmAnalysis: 'deepambyananta/crm/analysis', crmImport: 'deepambyananta/crm/import',
+  mktOverview: 'deepambyananta/marketing/overview', mktLeads: 'deepambyananta/marketing/leads', mktCampaigns: 'deepambyananta/marketing/campaigns',
+  mktTeam: 'deepambyananta/marketing/team', mktDrivers: 'deepambyananta/marketing/drivers',
+  hrOverview: 'deepambyananta/hr/overview', hrEmployees: 'deepambyananta/hr/employees', hrPerformance: 'deepambyananta/hr/performance',
+  hrAttendance: 'deepambyananta/hr/attendance', hrCounterTargets: 'deepambyananta/hr/countertargets', hrIncentives: 'deepambyananta/hr/incentives',
+  ptOverview: 'anantapartners/partners/overview', ptPartners: 'anantapartners/partners/partners', ptReferrals: 'anantapartners/partners/referrals',
+  ptControls: 'anantapartners/partners/controls', ptSettlements: 'anantapartners/partners/settlements', ptPrograms: 'anantapartners/partners/programs',
+  ptRules: 'anantapartners/partners/rules',
+  // Vendor Intelligence's pages in the CRM; its catalog and import also live in the Vendor Intelligence app.
+  vOverview: 'deepambyananta/vendorintelligence/overview', vVendors: 'deepambyananta/vendorintelligence/vendors',
+  vPurchases: 'deepambyananta/vendorintelligence/purchases', vPerformance: 'deepambyananta/vendorintelligence/performance',
+  vCustomerHub: 'deepambyananta/vendorintelligence/customerhub', vDemand: 'deepambyananta/vendorintelligence/demand',
+  vImport: 'deepambyananta/vendorintelligence/import',
+} as const;
+export type PagePath = (typeof PAGES)[keyof typeof PAGES];
+
+/** Where each page opens (inside the app), and its name. */
+export const PAGE_INFO: Record<PagePath, { href: string; name: string }> = {
+  [PAGES.crmHome]: { href: '/crm', name: 'Home' }, [PAGES.crmCustomers]: { href: '/crm/buyers', name: 'Customers' },
+  [PAGES.crmInsights]: { href: '/crm/insights', name: 'Insights' }, [PAGES.crmAnalysis]: { href: '/crm/analysis', name: 'Analysis' },
+  [PAGES.crmImport]: { href: '/crm/import', name: 'Import' },
+  [PAGES.mktOverview]: { href: '/marketing', name: 'Overview' }, [PAGES.mktLeads]: { href: '/marketing?module=leads', name: 'Leads' },
+  [PAGES.mktCampaigns]: { href: '/marketing?module=campaigns', name: 'Campaigns' }, [PAGES.mktTeam]: { href: '/marketing?module=team', name: 'Team performance' },
+  [PAGES.mktDrivers]: { href: '/marketing?module=drivers', name: 'Drivers' },
+  [PAGES.hrOverview]: { href: '/hr', name: 'Overview' }, [PAGES.hrEmployees]: { href: '/hr/employees', name: 'Employees' },
+  [PAGES.hrPerformance]: { href: '/hr/performance', name: 'Performance' }, [PAGES.hrAttendance]: { href: '/hr/attendance', name: 'Attendance' },
+  [PAGES.hrCounterTargets]: { href: '/hr/counter-targets', name: 'Counter targets' }, [PAGES.hrIncentives]: { href: '/hr/incentives', name: 'Incentives' },
+  [PAGES.ptOverview]: { href: '/partners', name: 'Overview' }, [PAGES.ptPartners]: { href: '/partners/list', name: 'Partners' },
+  [PAGES.ptReferrals]: { href: '/partners/referrals', name: 'Referrals' }, [PAGES.ptControls]: { href: '/partners/controls', name: 'Controls' },
+  [PAGES.ptSettlements]: { href: '/partners/settlements', name: 'Settlements' }, [PAGES.ptPrograms]: { href: '/partners/programs', name: 'Programs' },
+  [PAGES.ptRules]: { href: '/partners/rules', name: 'Rules' },
+  [PAGES.vOverview]: { href: '/vendor', name: 'Overview' }, [PAGES.vVendors]: { href: '/vendor/vendors', name: 'Vendors' },
+  [PAGES.vPurchases]: { href: '/vendor/purchases', name: 'Purchases' }, [PAGES.vPerformance]: { href: '/vendor/performance', name: 'Performance' },
+  [PAGES.vCustomerHub]: { href: '/vendor/customer-insights', name: 'Customer hub' }, [PAGES.vDemand]: { href: '/vendor/demand', name: 'Demand' },
+  [PAGES.vImport]: { href: '/vendor/import', name: 'Import' },
+};
+
+const ALL_PAGES = Object.values(PAGES) as PagePath[];
+/** The module a page belongs to. */
+export const moduleOf = (page: string) => page.slice(0, page.lastIndexOf('/'));
+const isPage = (path: string): path is PagePath => (ALL_PAGES as string[]).includes(path);
+/** A module's pages. */
+export const pagesOf = (module: string): PagePath[] => ALL_PAGES.filter((p) => moduleOf(p) === module);
+
+/** What is allowed on a path. A page OS did not send (OS before 4 Dec 2026) takes its module's access. */
+function nodeOf(grant: Access, path: string): NodeAccess | undefined {
+  if (path in grant) return grant[path];
+  return isPage(path) ? grant[moduleOf(path)] : undefined;
+}
 
 const ACTIONS: readonly Action[] = ['view', 'edit', 'approve', 'export'];
 
@@ -76,7 +134,7 @@ export const serializeAccess = (access: Access) => JSON.stringify(access);
  */
 export function can(grant: Grant, path: string, action: Action, location?: string | null): boolean {
   if (!grant) return true;
-  const allowed = grant[path]?.[action];
+  const allowed = nodeOf(grant, path)?.[action];
   if (allowed === undefined) return false;
   if (allowed === null) return true;
   if (location === undefined) return allowed.length > 0;
@@ -86,9 +144,20 @@ export function can(grant: Grant, path: string, action: Action, location?: strin
 /** The OS location ids `action` on `path` is limited to: null = every location (or not limited), [] = none. */
 export function locationsFor(grant: Grant, path: string, action: Action): string[] | null {
   if (!grant) return null;
-  const allowed = grant[path]?.[action];
+  const allowed = nodeOf(grant, path)?.[action];
   if (allowed === undefined) return [];
   return allowed;
+}
+
+/** Allowed on the module or on any one of its pages (what the module's shared lookups and downloads need). */
+export const canAnyPage = (grant: Grant, module: string, action: Action, location?: string | null) =>
+  can(grant, module, action, location) || pagesOf(module).some((p) => can(grant, p, action, location));
+
+/** The locations an action is allowed at on the module or any of its pages: null = every location. */
+export function locationsAnyPage(grant: Grant, module: string, action: Action): string[] | null {
+  const lists = [module, ...pagesOf(module)].map((p) => locationsFor(grant, p, action));
+  if (lists.some((l) => l === null)) return null;
+  return [...new Set(lists.flat() as string[])].sort();
 }
 
 /** Allowed at every location (bulk changes such as imports need this). */
@@ -157,6 +226,45 @@ export function sectionOf(pathname: string): TreePath | null {
   return null;
 }
 
+/**
+ * The page a request belongs to (pathname inside the app; `section` = Marketing's ?module=), or null for the module's
+ * shared routes (lookups, the customer export) and modules without pages.
+ */
+export function pageOf(pathname: string, section?: string | null): PagePath | null {
+  if (under(pathname, '/crm/buyers')) return PAGES.crmCustomers;
+  if (under(pathname, '/crm/insights')) return PAGES.crmInsights;
+  if (under(pathname, '/crm/analysis')) return PAGES.crmAnalysis;
+  if (under(pathname, '/crm/import', '/api/import/master-sheet', '/api/import/existing-customers', '/api/import/channel-leads', '/api/import/instagram-leads', '/api/import/hemparshwa-sync')) return PAGES.crmImport;
+  if (under(pathname, '/crm', '/api/outreach')) return PAGES.crmHome;
+  if (under(pathname, '/marketing/leads')) return PAGES.mktLeads;
+  if (under(pathname, '/marketing/campaign')) return PAGES.mktCampaigns;
+  if (under(pathname, '/marketing-team')) return PAGES.mktTeam;
+  if (pathname === '/marketing') {
+    return ({ leads: PAGES.mktLeads, campaigns: PAGES.mktCampaigns, team: PAGES.mktTeam, drivers: PAGES.mktDrivers } as Record<string, PagePath>)[section ?? ''] ?? PAGES.mktOverview;
+  }
+  if (under(pathname, '/hr/employees')) return PAGES.hrEmployees;
+  if (under(pathname, '/hr/performance', '/hr/salespeople')) return PAGES.hrPerformance;
+  if (under(pathname, '/hr/attendance')) return PAGES.hrAttendance;
+  if (under(pathname, '/hr/counter-targets')) return PAGES.hrCounterTargets;
+  if (under(pathname, '/hr/incentives')) return PAGES.hrIncentives;
+  if (pathname === '/hr') return PAGES.hrOverview;
+  if (under(pathname, '/partners/referrals')) return PAGES.ptReferrals;
+  if (under(pathname, '/partners/controls')) return PAGES.ptControls;
+  if (under(pathname, '/partners/settlements', '/partners/payouts')) return PAGES.ptSettlements;
+  if (under(pathname, '/partners/programs')) return PAGES.ptPrograms;
+  if (under(pathname, '/partners/rules')) return PAGES.ptRules;
+  if (pathname === '/partners') return PAGES.ptOverview;
+  if (under(pathname, '/partners')) return PAGES.ptPartners; // the list and each partner's page
+  if (under(pathname, '/vendor/vendors')) return PAGES.vVendors;
+  if (under(pathname, '/vendor/purchases')) return PAGES.vPurchases;
+  if (under(pathname, '/vendor/performance')) return PAGES.vPerformance;
+  if (under(pathname, '/vendor/customer-insights')) return PAGES.vCustomerHub;
+  if (under(pathname, '/vendor/demand')) return PAGES.vDemand;
+  if (under(pathname, '/vendor/import', '/api/import/vendor-stock')) return PAGES.vImport;
+  if (pathname === '/vendor') return PAGES.vOverview;
+  return null;
+}
+
 /** Downloads: need `export`. */
 const EXPORTS = ['/api/customers/export', '/hr/salespeople/export', '/partners/payouts/export'];
 /** POSTs that only read (an uploaded file is parsed and shown back; nothing is written): view is enough. */
@@ -171,8 +279,8 @@ const BULK_WRITES = [
 ];
 
 export type Decision =
-  | { ok: true; scopeStore?: boolean }
-  | { ok: false; status: 403; message: string };
+  | { ok: true; scopeStore?: boolean; page?: string }
+  | { ok: false; status: 403; message: string; redirect?: string };
 
 const NAMES: Record<string, string> = {
   [PATHS.flow]: 'the Overview', [PATHS.daily]: 'the Daily dashboard', [PATHS.crm]: 'Customer Intelligence',
@@ -186,45 +294,56 @@ const deny = (message: string): Decision => ({ ok: false, status: 403, message }
  * whether their `?store=` value must be narrowed (scopedStoreParam). Finer checks (which partner decision, which record's store) are in the
  * actions and routes themselves.
  */
-export function decide(grant: Grant, pathname: string, method: string): Decision {
+export function decide(grant: Grant, pathname: string, method: string, section?: string | null): Decision {
   if (!grant) return { ok: true };
-  const path = sectionOf(pathname);
-  if (!path) return { ok: true };
-  const name = NAMES[path] ?? 'this module';
+  const mod = sectionOf(pathname);
+  if (!mod) return { ok: true };
+  // A page checks its own row; the mod's shared routes take any page of the mod.
+  const page = pageOf(pathname, section);
+  const at = page ?? mod;
+  const has = (action: Action) => (page ? can(grant, page, action) : canAnyPage(grant, mod, action));
+  const everywhere = (action: Action) => (page ? canEverywhere(grant, page, action) : locationsAnyPage(grant, mod, action) === null && canAnyPage(grant, mod, action));
+  const name = page ? `${NAMES[mod] ?? 'this mod'} › ${PAGE_INFO[page].name}` : (NAMES[mod] ?? 'this mod');
   const reading = method === 'GET' || method === 'HEAD';
 
-  if (!can(grant, path, 'view')) return deny(`You do not have access to ${name}.`);
+  if (!has('view')) {
+    // The mod's first page, or a section, they may not open: to the first page they may.
+    const other = page && reading ? pagesOf(mod).find((p) => can(grant, p, 'view')) : undefined;
+    return { ...deny(`You do not have access to ${name}.`), ...(other ? { redirect: PAGE_INFO[other].href } : {}) } as Decision;
+  }
 
   if (EXPORTS.includes(pathname)) {
-    if (!can(grant, path, 'export')) return deny(`You can view ${name} but not download from it.`);
-    return { ok: true, scopeStore: pathname === '/api/customers/export' };
+    if (!has('export')) return deny(`You can view ${name} but not download from it.`);
+    return { ok: true, scopeStore: pathname === '/api/customers/export', page: at };
   }
 
   if (!reading && !READ_ONLY_POSTS.includes(pathname)) {
-    if (path === PATHS.partners) {
+    if (mod === PATHS.partners) {
       // Which decision needs approve is known only inside the action (partners/actions.ts); here, either will do.
-      if (!can(grant, path, 'edit') && !can(grant, path, 'approve')) return deny(`You can view ${name} but not change it.`);
-    } else if (!can(grant, path, 'edit')) {
+      if (!has('edit') && !has('approve')) return deny(`You can view ${name} but not change it.`);
+    } else if (!has('edit')) {
       return deny(`You can view ${name} but not change it.`);
-    } else if (BULK_WRITES.includes(pathname) && !canEverywhere(grant, path, 'edit')) {
+    } else if (BULK_WRITES.includes(pathname) && !everywhere('edit')) {
       return deny('Imports change every store: they need edit access at every location.');
     }
-    return { ok: true };
+    return { ok: true, page: at };
   }
 
   // By-location lists: the store filter keeps only the person's stores.
-  return { ok: true, scopeStore: path === PATHS.crm || path === PATHS.daily };
+  return { ok: true, scopeStore: mod === PATHS.crm || mod === PATHS.daily, page: at };
 }
 
 /**
  * The `?store=` value a by-location request should carry: `picked` narrowed to the stores of the action that request
- * needs (view for lists, export for the customer export). Unchanged (`picked`) when not limited.
+ * needs (view for lists, export for the customer export), on its page (or any page for the mod's shared routes).
+ * Unchanged (`picked`) when not limited.
  */
 export function scopedStoreParam(grant: Grant, pathname: string, picked: string | null): string | null {
-  const path = sectionOf(pathname);
-  if (!grant || (path !== PATHS.crm && path !== PATHS.daily)) return picked;
+  const mod = sectionOf(pathname);
+  if (!grant || (mod !== PATHS.crm && mod !== PATHS.daily)) return picked;
   const action: Action = EXPORTS.includes(pathname) ? 'export' : 'view';
-  const allowed = storesFor(locationsFor(grant, path, action), path === PATHS.daily ? 'storeId' : 'code');
+  const page = pageOf(pathname);
+  const allowed = storesFor(page ? locationsFor(grant, page, action) : locationsAnyPage(grant, mod, action), mod === PATHS.daily ? 'storeId' : 'code');
   return narrowStores(picked, allowed);
 }
 
@@ -235,6 +354,14 @@ export async function currentAccess(): Promise<Grant> {
   const { headers } = await import('next/headers');
   return parseAccess((await headers()).get(ACCESS_HEADER));
 }
+
+/** The page this request belongs to (set by the proxy), or `fallback` (the module) when none or not limited. */
+export async function currentPage(fallback: string): Promise<string> {
+  const { headers } = await import('next/headers');
+  return (await headers()).get(PAGE_HEADER) || fallback;
+}
+/** A route handler's page, from its Request. */
+export const requestPage = (req: Request, fallback: string) => req.headers.get(PAGE_HEADER) || fallback;
 
 /** A route handler's grant, from its Request. */
 export const requestAccess = (req: Request): Grant => parseAccess(req.headers.get(ACCESS_HEADER));

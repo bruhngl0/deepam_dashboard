@@ -6,7 +6,7 @@
 import Link from 'next/link';
 import { revalidatePath } from 'next/cache';
 import { requireUser } from '@/lib/auth';
-import { PATHS, requireCan } from '@/lib/access';
+import { PAGES, requireCan } from '@/lib/access';
 import { analyticsAsOf, analyticsConfigured } from '@/lib/analytics/db';
 import { monthIncentives, monthRange, setWeekendStaff } from '@/lib/incentives/store';
 import { AGE_BANDS, INCENTIVE_STORES, INCENTIVES_FROM, LAKH_BANDS, VOLUME_BANDS, WEEKEND, type IncentiveStore } from '@/lib/incentives/slabs';
@@ -26,7 +26,7 @@ const FIRST_MONTH = INCENTIVES_FROM.slice(0, 7);
 async function toggleWeekend(form: FormData) {
   'use server';
   await requireUser();
-  await requireCan(PATHS.hr, 'edit', undefined, 'You can view HR but not change it.');
+  await requireCan(PAGES.hrIncentives, 'edit', undefined, 'You can view HR but not change it.');
   await setWeekendStaff(String(form.get('emp') ?? ''), form.get('on') === '1');
   revalidatePath('/hr/incentives');
 }

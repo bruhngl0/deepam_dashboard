@@ -27,7 +27,7 @@ import {
 } from '@/lib/format';
 import { toCsv } from '@/lib/csv';
 import { requireApiUser } from '@/lib/auth';
-import { can, forbidden, PATHS, requestAccess, scopedStoreParam } from '@/lib/access';
+import { canAnyPage, forbidden, PATHS, requestAccess, scopedStoreParam } from '@/lib/access';
 import { requestFields } from '@/lib/fields';
 import { customerRowsFor, dropColumns, hiddenColumns, searchVisFor } from '@/lib/customer-fields';
 
@@ -72,7 +72,7 @@ export async function GET(request: Request) {
   // Someone limited by their OS access downloads only at the stores their export access covers (the proxy narrows
   // `store` already; this keeps the route safe on its own).
   const grant = requestAccess(request);
-  if (!can(grant, PATHS.crm, 'export')) return forbidden('You can view customers but not download them.');
+  if (!canAnyPage(grant, PATHS.crm, 'export')) return forbidden('You can view customers but not download them.');
   const fields = requestFields(request);
   const store = scopedStoreParam(grant, '/api/customers/export', params.getAll('store').join(',') || null);
 

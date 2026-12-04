@@ -14,6 +14,7 @@ import { storeMatches } from '@/lib/store-filter';
 import { formatDateTime, formatNumber, formatPercent } from '@/lib/format';
 import { card, Kpi, KpiGrid, PageHeader } from '@/components/ui';
 import { currentFields, MASK, visibility } from '@/lib/fields';
+import { can, currentAccess, PAGES } from '@/lib/access';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,6 +33,8 @@ const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) 
 export default async function AttendancePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireUser();
   const sp = await searchParams;
+  // Names link to the employee's page only for someone who may open HR › Employees.
+  const canOpenEmployees = can(await currentAccess(), PAGES.hrEmployees, 'view');
   // Attendance (OS data visibility): Masked shows the people with "Restricted" in place of their days and totals;
   // Hidden leaves the figures and the grid out. The marks are not read at all unless Visible.
   const attVis = visibility(await currentFields(), 'attendance');
@@ -101,7 +104,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
               {people.map((e) => (
                 <tr key={e.employeeCode} className="border-t border-grid">
                   <th scope="row" className="whitespace-nowrap px-3 py-1.5 text-left font-medium text-ink">
-                    <Link href={`/hr/employees/${e.employeeCode}`} className="hover:text-accent hover:underline">{e.fullName}</Link>
+                    {canOpenEmployees ? <Link href={`/hr/employees/${e.employeeCode}`} className="hover:text-accent hover:underline">{e.fullName}</Link> : e.fullName}
                     <span className="ml-1 font-normal text-ink-muted">{e.employeeCode}</span>
                   </th>
                   <td className="px-3 py-1.5 text-right text-ink-muted">{MASK.restricted}</td>
@@ -139,7 +142,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
                 return (
                   <tr key={e.employeeCode} className="border-t border-grid hover:bg-inset/50">
                     <th scope="row" className="sticky left-0 z-10 whitespace-nowrap bg-surface px-3 py-1.5 text-left font-medium text-ink">
-                      <Link href={`/hr/employees/${e.employeeCode}`} className="hover:text-accent hover:underline">{e.fullName}</Link>
+                      {canOpenEmployees ? <Link href={`/hr/employees/${e.employeeCode}`} className="hover:text-accent hover:underline">{e.fullName}</Link> : e.fullName}
                       <span className="ml-1 font-normal text-ink-muted">{e.employeeCode}</span>
                     </th>
                     {days.map((d) => {

@@ -4,7 +4,7 @@
  */
 
 import { requireApiUser } from '@/lib/auth';
-import { can, forbidden, PATHS, requestAccess } from '@/lib/access';
+import { can, forbidden, PAGES, requestAccess } from '@/lib/access';
 import { toCsv } from '@/lib/csv';
 import { billOnlyPhoneLabel } from '@/lib/phone';
 import { salesPeriod, salespersonBills, salespersonStats } from '@/lib/analytics/salesperson-module';
@@ -31,7 +31,7 @@ function withCost(vis: ReturnType<typeof visibility>, headers: string[], rows: (
 export async function GET(request: Request) {
   const auth = await requireApiUser();
   if (auth instanceof Response) return auth;
-  if (!can(requestAccess(request), PATHS.hr, 'export')) return forbidden('You can view HR but not download from it.');
+  if (!can(requestAccess(request), PAGES.hrPerformance, 'export')) return forbidden('You can view HR but not download from it.');
   const params = new URL(request.url).searchParams;
   const period = salesPeriod(Object.fromEntries(params));
   const who = params.get('emp') ? await resolveSalesperson(params.get('emp')!.toUpperCase()) : null;

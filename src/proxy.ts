@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { BASE_PATH, PEER_URLS } from '@/lib/base-path';
 import { gateAccess, osFields, osGrant, osSubject, siteGate, type GateConfig, type GateModule, type OsFields } from '@/lib/site-gate';
 import { FIELDS_HEADER, USER_HEADER } from '@/lib/fields';
-import { ACCESS_HEADER, cleanAccess, decide, scopedStoreParam, serializeAccess } from '@/lib/access';
+import { ACCESS_HEADER, cleanAccess, decide, PAGE_HEADER, scopedStoreParam, serializeAccess } from '@/lib/access';
 import { OVERVIEW_ACCESS_HEADER } from '@/lib/overview/modules';
 import { deskPerson, driversOnly, sessionStillValid } from '@/lib/desk-access';
 import { SALES_NAME_HEADER, SALES_ONLY_HEADER, SALES_SESSION_COOKIE, verifySalesSession } from '@/lib/sales-session';
@@ -107,13 +107,21 @@ function admit(req: NextRequest, headers: Headers, grant: unknown | null, fields
   const access = cleanAccess(grant) ?? {};
   headers.set(ACCESS_HEADER, serializeAccess(access));
   const { pathname } = req.nextUrl;
-  const decision = decide(access, pathname, req.method);
+  const decision = decide(access, pathname, req.method, req.nextUrl.searchParams.get('module'));
   if (!decision.ok) {
     const page = (req.method === 'GET' || req.method === 'HEAD') && !under(pathname, '/api') && !req.headers.get('rsc');
+    // A page of a module they have other pages of (its first page, a section): to the first page they may open.
+    if (page && decision.redirect) {
+      // Absolute, on the address the browser used, with the basePath (as salesLock does).
+      const proto = req.headers.get('x-forwarded-proto')?.split(',')[0].trim() || req.nextUrl.protocol.replace(':', '');
+      const host = req.headers.get('x-forwarded-host')?.split(',')[0].trim() || req.headers.get('host') || req.nextUrl.host;
+      return NextResponse.redirect(`${proto}://${host}${BASE_PATH}${decision.redirect}`, { status: 307, headers: { 'Cache-Control': 'no-store' } });
+    }
     return page
       ? new NextResponse(`<!doctype html><meta charset="utf-8"><title>No access</title><p style="font:15px system-ui;padding:32px">${decision.message}</p>`, { status: 403, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } })
       : NextResponse.json({ error: decision.message }, { status: 403, headers: { 'Cache-Control': 'no-store' } });
   }
+  if (decision.page) headers.set(PAGE_HEADER, decision.page);
   if (decision.scopeStore) {
     const picked = req.nextUrl.searchParams.getAll('store').join(',') || null;
     const store = scopedStoreParam(access, pathname, picked);
@@ -135,6 +143,7 @@ export default async function proxy(req: NextRequest) {
   headers.delete(OVERVIEW_ACCESS_HEADER);
   // Likewise what someone signed in from their OS session may do: only admit() sets it.
   headers.delete(ACCESS_HEADER);
+  headers.delete(PAGE_HEADER);
   headers.delete(FIELDS_HEADER);
   headers.delete(USER_HEADER);
   const pass = () => NextResponse.next({ request: { headers } });

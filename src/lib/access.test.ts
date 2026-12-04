@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  can, canEverywhere, cleanAccess, crmStore, decide, locationsFor, narrowStores, osLocation, parseAccess, PATHS,
+  can, canEverywhere, cleanAccess, crmStore, decide, locationsFor, narrowStores, osLocation, PAGES, pageOf, parseAccess, PATHS,
   scopedStoreParam, sectionOf, serializeAccess, storesFor, type Access,
 } from './access';
 
@@ -102,7 +102,7 @@ describe('decide', () => {
     expect(sectionOf('/api/integration/ids')).toBeNull();
   });
   it('lets anyone not limited do anything', () => {
-    expect(decide(null, '/hr', 'POST')).toEqual({ ok: true });
+    expect(decide(null, '/hr', 'POST')).toMatchObject({ ok: true });
   });
   it('refuses writes without edit, but not read-only POSTs', () => {
     expect(decide(limited, '/hr/employees/new', 'POST').ok).toBe(false);
@@ -118,17 +118,77 @@ describe('decide', () => {
   it('needs export for downloads', () => {
     expect(decide(limited, '/hr/salespeople/export', 'GET')).toMatchObject({ ok: false, status: 403 });
     expect(decide(limited, '/partners/payouts/export', 'GET').ok).toBe(false);
-    expect(decide(limited, '/api/customers/export', 'GET')).toEqual({ ok: true, scopeStore: true });
+    expect(decide(limited, '/api/customers/export', 'GET')).toMatchObject({ ok: true, scopeStore: true });
   });
   it('needs view to open a section, and narrows the by-location ones', () => {
     expect(decide(limited, '/vendor', 'GET').ok).toBe(false);
-    expect(decide(limited, '/crm', 'GET')).toEqual({ ok: true, scopeStore: true });
-    expect(decide(limited, '/daily', 'GET')).toEqual({ ok: true, scopeStore: true });
-    expect(decide(limited, '/hr', 'GET')).toEqual({ ok: true, scopeStore: false });
+    expect(decide(limited, '/crm', 'GET')).toMatchObject({ ok: true, scopeStore: true });
+    expect(decide(limited, '/daily', 'GET')).toMatchObject({ ok: true, scopeStore: true });
+    expect(decide(limited, '/hr', 'GET')).toMatchObject({ ok: true, scopeStore: false });
   });
   it('lets partner changes through with edit or approve (the action decides which)', () => {
     expect(decide(limited, '/partners/list', 'POST').ok).toBe(true);
     expect(decide({ [PATHS.partners]: { view: null, approve: null } }, '/partners/list', 'POST').ok).toBe(true);
     expect(decide({ [PATHS.partners]: { view: null } }, '/partners/list', 'POST').ok).toBe(false);
+  });
+});
+
+describe('pages (owner, 4 Dec 2026)', () => {
+  const only = (page: string, node: Record<string, string[] | null>) => ({ 'deepambyananta/hr': {}, [page]: node }) as Access;
+  it('a page OS did not send takes its module (older OS)', () => {
+    const g = { 'deepambyananta/hr': { view: null } } as Access;
+    expect(can(g, PAGES.hrAttendance, 'view')).toBe(true);
+    expect(decide(g, '/hr/attendance', 'GET')).toMatchObject({ ok: true });
+  });
+  it('one page only: that page opens, the others do not', () => {
+    const g = only(PAGES.hrAttendance, { view: null });
+    expect(decide(g, '/hr/attendance', 'GET')).toMatchObject({ ok: true, page: PAGES.hrAttendance });
+    expect(decide(g, '/hr/employees', 'GET')).toMatchObject({ ok: false, redirect: '/hr/attendance' });
+    expect(decide(g, '/hr', 'GET')).toMatchObject({ ok: false, redirect: '/hr/attendance' });
+    expect(decide(g, '/hr/attendance', 'POST').ok).toBe(false); // view only
+  });
+  it('page rows sent by OS win over the module', () => {
+    const g = { 'deepambyananta/hr': { view: null, edit: null }, [PAGES.hrIncentives]: { view: null } } as Access;
+    expect(can(g, PAGES.hrIncentives, 'edit')).toBe(false);
+    expect(decide(g, '/hr/incentives', 'POST').ok).toBe(false);
+  });
+  it('Marketing sections follow ?module=', () => {
+    const g = { 'deepambyananta/marketing': {}, [PAGES.mktLeads]: { view: null, edit: null } } as Access;
+    expect(pageOf('/marketing', 'leads')).toBe(PAGES.mktLeads);
+    expect(decide(g, '/marketing', 'GET', 'leads')).toMatchObject({ ok: true });
+    expect(decide(g, '/marketing', 'GET', 'campaigns')).toMatchObject({ ok: false, redirect: '/marketing?module=leads' });
+    expect(decide(g, '/marketing/leads/12', 'GET')).toMatchObject({ ok: true });
+    // the shared marketing APIs take any marketing page
+    expect(decide(g, '/api/marketing/dataset', 'GET')).toMatchObject({ ok: true });
+    expect(decide(g, '/api/marketing/calls', 'POST')).toMatchObject({ ok: true });
+  });
+  it('partners: a partner page belongs to Partners, payouts to Settlements', () => {
+    expect(pageOf('/partners/APR-00001')).toBe(PAGES.ptPartners);
+    expect(pageOf('/partners/payouts/export')).toBe(PAGES.ptSettlements);
+    expect(pageOf('/partners')).toBe(PAGES.ptOverview);
+  });
+  it('the customer export takes export on any Customer Intelligence page, at its stores', () => {
+    const g = { 'deepambyananta/crm': {}, [PAGES.crmCustomers]: { view: ['STR-001'], export: ['STR-001'] } } as Access;
+    expect(decide(g, '/api/customers/export', 'GET')).toMatchObject({ ok: true, scopeStore: true });
+    expect(scopedStoreParam(g, '/api/customers/export', null)).toBe('MG_ROAD');
+    expect(scopedStoreParam(g, '/crm/buyers', 'MG_ROAD,JAYANAGAR')).toBe('MG_ROAD');
+    expect(decide(g, '/crm', 'GET')).toMatchObject({ ok: false, redirect: '/crm/buyers' });
+  });
+});
+
+describe('Vendor Intelligence pages in the CRM (owner, 4 Dec 2026)', () => {
+  it('maps each /vendor route to its page', () => {
+    expect(pageOf('/vendor')).toBe(PAGES.vOverview);
+    expect(pageOf('/vendor/customer-insights')).toBe(PAGES.vCustomerHub);
+    expect(pageOf('/api/import/vendor-stock/commit')).toBe(PAGES.vImport);
+  });
+  it('one page only: others go to it; with an older OS the module covers every page', () => {
+    const one = { [PAGES.vDemand]: { view: null } };
+    expect(decide(one, '/vendor/demand', 'GET')).toMatchObject({ ok: true });
+    expect(decide(one, '/vendor/vendors', 'GET')).toMatchObject({ ok: false, redirect: '/vendor/demand' });
+    expect(decide(one, '/api/import/vendor-stock/commit', 'POST')).toMatchObject({ ok: false });
+    const old = { 'deepambyananta/vendorintelligence': { view: null, edit: null } };
+    expect(decide(old, '/vendor/import', 'GET')).toMatchObject({ ok: true });
+    expect(can(old, PAGES.vImport, 'edit')).toBe(true);
   });
 });
