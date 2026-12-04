@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { requireUser } from '@/lib/auth';
-import { PATHS, requireCan } from '@/lib/access';
+import { PAGES, requireCan } from '@/lib/access';
 import {
   addDocument, addFamilyMember, addHistory, clearSalespersonLink, DOCUMENT_KINDS, EMPLOYEE_CODE, employeeExists, getEmployee, HISTORY_KINDS,
   removeRecord, saveEmployee, setSalespersonLink,
@@ -26,7 +26,7 @@ function done(code: string) {
 
 export async function createEmployee(form: FormData) {
   await requireUser();
-  await requireCan(PATHS.hr, 'edit', undefined, 'You can view HR but not change it.');
+  await requireCan(PAGES.hrEmployees, 'edit', undefined, 'You can view HR but not change it.');
   let code: string;
   try {
     code = employeeCodeFrom(form);
@@ -41,7 +41,7 @@ export async function createEmployee(form: FormData) {
 
 export async function updateEmployee(form: FormData) {
   await requireUser();
-  await requireCan(PATHS.hr, 'edit', undefined, 'You can view HR but not change it.');
+  await requireCan(PAGES.hrEmployees, 'edit', undefined, 'You can view HR but not change it.');
   const code = codeOf(form);
   try {
     const input = employeeFromForm(form);
@@ -63,7 +63,7 @@ export async function updateEmployee(form: FormData) {
 
 export async function addRecord(form: FormData) {
   await requireUser();
-  await requireCan(PATHS.hr, 'edit', undefined, 'You can view HR but not change it.');
+  await requireCan(PAGES.hrEmployees, 'edit', undefined, 'You can view HR but not change it.');
   const code = codeOf(form);
   try {
     const kind = String(form.get('record'));
@@ -90,7 +90,7 @@ export async function addRecord(form: FormData) {
 
 export async function deleteRecord(form: FormData) {
   await requireUser();
-  await requireCan(PATHS.hr, 'edit', undefined, 'You can view HR but not change it.');
+  await requireCan(PAGES.hrEmployees, 'edit', undefined, 'You can view HR but not change it.');
   const code = codeOf(form);
   const table = String(form.get('record'));
   if (table !== 'family' && table !== 'history' && table !== 'documents') throw new Error('Unknown record');
@@ -100,7 +100,7 @@ export async function deleteRecord(form: FormData) {
 
 export async function linkSalesperson(form: FormData) {
   await requireUser();
-  await requireCan(PATHS.hr, 'edit', undefined, 'You can view HR but not change it.');
+  await requireCan(PAGES.hrEmployees, 'edit', undefined, 'You can view HR but not change it.');
   const code = codeOf(form);
   const pick = String(form.get('salesperson') ?? '');
   if (pick === 'auto') await clearSalespersonLink(code);

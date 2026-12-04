@@ -19,7 +19,7 @@
 
 import { requireApiUser } from '@/lib/auth';
 import { customerStoreCode, recordContact, isOutcome, type ListKind } from '@/lib/queries/worklist';
-import { can, forbidden, locationsFor, osLocation, PATHS, requestAccess } from '@/lib/access';
+import { can, forbidden, locationsFor, osLocation, PAGES, requestAccess } from '@/lib/access';
 
 const LISTS: ListKind[] = ['reactivation', 'second_visit'];
 
@@ -54,8 +54,8 @@ export async function POST(request: Request) {
   // Someone limited by their OS access logs calls only for customers of the stores they may edit (a customer with no
   // known store is view-only for them).
   const grant = requestAccess(request);
-  if (!can(grant, PATHS.crm, 'edit')) return forbidden('You can view customers but not change them.');
-  if (locationsFor(grant, PATHS.crm, 'edit') !== null && !can(grant, PATHS.crm, 'edit', osLocation(await customerStoreCode(customerId)))) {
+  if (!can(grant, PAGES.crmHome, 'edit')) return forbidden('You can view customers but not change them.');
+  if (locationsFor(grant, PAGES.crmHome, 'edit') !== null && !can(grant, PAGES.crmHome, 'edit', osLocation(await customerStoreCode(customerId)))) {
     return forbidden('This customer belongs to a store you can only view.');
   }
 

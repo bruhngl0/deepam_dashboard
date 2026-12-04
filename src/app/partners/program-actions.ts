@@ -5,7 +5,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { requireUser } from '@/lib/auth';
-import { can, currentAccess, PATHS, type Action } from '@/lib/access';
+import { can, currentAccess, PAGES, type Action } from '@/lib/access';
 import { partnerLabel, reportToOs, settlementLabel } from '@/lib/os-alerts';
 import { PartnerError, refreshReferrals } from '@/lib/partners/store';
 import * as P from '@/lib/partners/program';
@@ -60,7 +60,7 @@ async function act(form: FormData, fallback: string, run: () => Promise<string |
  * statement, approving adjustments and collaborations, switching campaigns and incentives on) and `edit` for the rest.
  */
 async function guard(form: FormData, fallback: string, action: Action) {
-  if (can(await currentAccess(), PATHS.partners, action)) return;
+  if (can(await currentAccess(), PAGES.ptPrograms, action)) return;
   const back = str(form, 'back', 300);
   const to = back.startsWith('/partners') ? back : fallback;
   redirect(withParam(to, 'error', action === 'approve' ? 'You can view partners but not approve, reject or pay.' : 'You can view partners but not change them.'));

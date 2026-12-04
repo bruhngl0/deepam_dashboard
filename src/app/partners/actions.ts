@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { requireUser } from '@/lib/auth';
-import { can, currentAccess, PATHS, type Action } from '@/lib/access';
+import { can, currentAccess, currentPage, PATHS, type Action } from '@/lib/access';
 import { partnerLabel, reportToOs } from '@/lib/os-alerts';
 import { MONTH, PARTNER_STATUS_LABEL, PARTNER_STATUSES, type PartnerStatus } from '@/lib/partners/constants';
 import {
@@ -59,7 +59,7 @@ async function act(form: FormData, fallback: string, run: () => Promise<string |
  * rejecting commissions, payouts) and `edit` for the rest; refused, they go back with the reason.
  */
 async function guard(form: FormData, fallback: string, action: Action) {
-  if (can(await currentAccess(), PATHS.partners, action)) return;
+  if (can(await currentAccess(), await currentPage(PATHS.partners), action)) return;
   redirect(withParam(back(form, fallback), 'error', action === 'approve' ? 'You can view partners but not approve, reject or pay.' : 'You can view partners but not change them.'));
 }
 

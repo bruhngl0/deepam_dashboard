@@ -74,7 +74,8 @@ const OVERVIEW_SHORT: Record<string, string> = {
   'Store Performance Tracker': 'Store Performance', 'Cash Management': 'Cash & Payments', 'Marketing Intelligence': 'Marketing',
 };
 
-export function NavTabs() {
+/** `hide`: tab hrefs (as in lib/access.ts PAGE_INFO) the person can't open, left out. */
+export function NavTabs({ hide = [] }: { hide?: readonly string[] } = {}) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
@@ -100,7 +101,7 @@ export function NavTabs() {
     const current = marketingModuleOf(pathname, searchParams.get('module'));
     return (
       <nav aria-label="Sections" className="flex items-center gap-1 overflow-x-auto">
-        {MARKETING_MODULES.map(({ label }) => (
+        {MARKETING_MODULES.filter(({ label }) => !hide.includes(marketingModuleHref(label))).map(({ label }) => (
           <Link key={label} href={marketingModuleHref(label)} scroll={false} aria-current={current === label ? 'page' : undefined}
             className={`shrink-0 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
               current === label ? 'bg-inset text-ink' : 'text-ink-2 hover:bg-inset hover:text-ink'
@@ -133,7 +134,7 @@ export function NavTabs() {
 
   return (
     <nav aria-label="Sections" className="flex items-center gap-1 overflow-x-auto">
-      {tabs.map((tab) => {
+      {tabs.filter((tab) => !hide.includes(tab.href)).map((tab) => {
         // A detail route under a tab still belongs to that tab — `/crm/buyers/91`
         // must keep Buyers lit. Exact match alone would drop the highlight the
         // moment someone opened a profile. The module roots (`/crm`, `/vendor`)

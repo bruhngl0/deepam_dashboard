@@ -13,8 +13,12 @@ import { Suspense } from 'react';
 import { NavTabs } from '@/components/nav-tabs';
 import { HEADER_TABS_SLOT } from '@/components/header-slot';
 import { OsAccount } from '@/components/os-account';
+import { can, currentAccess, PAGE_INFO, type PagePath } from '@/lib/access';
 
-export function SiteHeader() {
+export async function SiteHeader() {
+  // Someone limited by their OS access doesn't see the tabs of pages they can't open (lib/access.ts PAGES).
+  const grant = await currentAccess();
+  const hide = grant ? (Object.keys(PAGE_INFO) as PagePath[]).filter((p) => !can(grant, p, 'view')).map((p) => PAGE_INFO[p].href) : [];
   return (
     <header className="sticky top-0 z-20 border-b border-line bg-page/90 backdrop-blur">
       <div className="mx-auto flex w-full max-w-[92rem] items-center gap-6 px-4 py-3 sm:px-6 lg:px-8">
@@ -29,7 +33,7 @@ export function SiteHeader() {
 
         {/* NavTabs reads useSearchParams, which must sit inside Suspense or static pages (/_not-found) fail to prerender. */}
         <Suspense fallback={null}>
-          <NavTabs />
+          <NavTabs hide={hide} />
         </Suspense>
         {/* A page's own section tabs land here (header-tabs.tsx), e.g. the salesperson desk's. */}
         <div id={HEADER_TABS_SLOT} className="flex min-w-0 flex-1 items-center" />

@@ -23,7 +23,7 @@ import {
   COOLOFF_DAYS,
   type ListKind,
 } from '@/lib/queries/worklist';
-import { can, currentAccess, osLocation, PATHS } from '@/lib/access';
+import { can, currentAccess, osLocation, PAGES } from '@/lib/access';
 import { WorklistRow, type WorklistItem } from '@/components/worklist-row';
 import { WorklistControls } from '@/components/worklist-controls';
 import { Pagination } from '@/components/filters';
@@ -112,7 +112,7 @@ export default async function WorklistPage({ searchParams }: { searchParams: Sea
         contactCount: r.contactCount,
         lastContactedAt: r.lastContactedAt,
         lastOutcome: r.lastOutcome,
-        readOnly: !can(grant, PATHS.crm, 'edit', null),
+        readOnly: !can(grant, PAGES.crmHome, 'edit', null),
         headline: `${formatNumber(r.priorBills)} past bills worth ${formatCurrency(r.priorAmount)} — last bought ${formatDate(r.lastBillDate)}`,
         meta: [
           r.registeredStore ? `Registered at ${r.registeredStore}` : null,
@@ -132,7 +132,7 @@ export default async function WorklistPage({ searchParams }: { searchParams: Sea
       contactCount: r.contactCount,
       lastContactedAt: r.lastContactedAt,
       lastOutcome: r.lastOutcome,
-      readOnly: !can(grant, PATHS.crm, 'edit', osLocation(r.storeCode)),
+      readOnly: !can(grant, PAGES.crmHome, 'edit', osLocation(r.storeCode)),
       headline: `Spent ${formatCurrency(r.visitSpend)} on ${formatNumber(r.units)} unit${r.units === 1 ? '' : 's'}, ${formatNumber(r.daysSince)} days ago`,
       meta: [
         r.storeName,

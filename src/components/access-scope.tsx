@@ -1,4 +1,4 @@
-import { can, currentAccess } from '@/lib/access';
+import { can, currentAccess, currentPage } from '@/lib/access';
 
 /**
  * Wraps a module's pages for someone limited by their OS access (lib/access.ts): without edit, the submit buttons of
@@ -7,9 +7,11 @@ import { can, currentAccess } from '@/lib/access';
  * refuses those requests anyway (proxy.ts and the actions); this only keeps the buttons out of the way.
  * Someone not limited gets the children as they are.
  */
-export async function AccessScope({ path, children }: { path: string; children: React.ReactNode }) {
+export async function AccessScope({ path: module, children }: { path: string; children: React.ReactNode }) {
   const grant = await currentAccess();
   if (!grant) return <>{children}</>;
+  // The page's own row (the proxy says which page this is); the module's for its pages without one.
+  const path = await currentPage(module);
   const noEdit = !can(grant, path, 'edit');
   return (
     <div

@@ -44,7 +44,7 @@ import { CustomerValuePanel } from '@/components/customer-value';
 import { DataQualityPanel } from '@/components/data-quality';
 import { CustomerTable } from '@/components/customer-table';
 import { FilterBar, Pagination } from '@/components/filters';
-import { can, canEverywhere, currentAccess, PATHS } from '@/lib/access';
+import { can, canEverywhere, currentAccess, PAGES } from '@/lib/access';
 import {
   formatCurrency,
   formatNumber,
@@ -208,7 +208,7 @@ export default async function DashboardPage({
       <div className="mt-6 grid gap-3 lg:grid-cols-2">
         <ChannelPerformance rows={channels} overlap={overlap} />
         <div className="space-y-3">
-          <CampaignTable rows={campaigns} readOnly={!canEverywhere(grant, PATHS.crm, 'edit')} />
+          <CampaignTable rows={campaigns} readOnly={!canEverywhere(grant, PAGES.crmHome, 'edit')} />
           <section className="card rounded-2xl border border-line bg-surface p-6">
             <h2 className="text-lg font-semibold tracking-tight text-ink">By store</h2>
             <p className="mt-1 text-sm text-ink-2">
@@ -277,7 +277,7 @@ export default async function DashboardPage({
               </div>
             }
           >
-            <FilterBar channels={options.channels} canExport={can(grant, PATHS.crm, 'export')} />
+            <FilterBar channels={options.channels} canExport={can(grant, PAGES.crmHome, 'export')} />
           </Suspense>
         </div>
 

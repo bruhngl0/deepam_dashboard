@@ -20,7 +20,7 @@ import { HemparshwaSyncPanel } from '@/components/hemparshwa-sync-panel';
 import { syncIntervalHours } from '@/lib/integration/hemparshwa-schedule';
 import { getHemparshwaCopy } from '@/lib/integration/hemparshwa-status';
 import { requireUser } from '@/lib/auth';
-import { canEverywhere, currentAccess, PATHS } from '@/lib/access';
+import { canEverywhere, currentAccess, PAGES } from '@/lib/access';
 import { NoAccess } from '@/components/no-access';
 
 export const dynamic = 'force-dynamic';
@@ -28,7 +28,7 @@ export const dynamic = 'force-dynamic';
 export default async function ImportPage() {
   await requireUser();
   // Imports change every store's data: only for someone who may edit Customer Intelligence everywhere.
-  if (!canEverywhere(await currentAccess(), PATHS.crm, 'edit')) {
+  if (!canEverywhere(await currentAccess(), PAGES.crmImport, 'edit')) {
     return <NoAccess title="Import">Your access lets you view Customer Intelligence but not import into it. Ask an admin in Auth Control if you need to.</NoAccess>;
   }
 
