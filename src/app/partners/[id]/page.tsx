@@ -12,6 +12,9 @@ import { partnerDashboardBase, partnerLinkBase } from '@/lib/partners/links';
 import { getPartner, levelHistory, listReferrals, monthProgress, partnerMonths, reviewOutlook, statusLog } from '@/lib/partners/queries';
 import { activeCategoryNames, rulesFor } from '@/lib/partners/rules';
 import { refreshReferrals } from '@/lib/partners/store';
+import { DOCUMENT_ACCEPT, latestDocumentFiles } from '@/lib/partners/document-files';
+import { withBase } from '@/lib/base-path';
+import { DocumentUpload } from './document-upload';
 import { formatCurrency, formatDate, formatDateTime, formatNumber, formatPhone } from '@/lib/format';
 import { button, card, control, eyebrow, primaryButton } from '@/components/ui';
 import { WhatsAppShare } from '@/components/whatsapp-share';
@@ -32,12 +35,13 @@ export default async function PartnerPage({ params, searchParams }: { params: Pr
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const p = await getPartner(decodeURIComponent(id));
   if (!p) notFound();
-  const [owed, referrals, rules, linkBase, dashBase, month, months, levels, statuses, outlook, cats] = await Promise.all([currentOwed(),
+  const [owed, referrals, rules, linkBase, dashBase, month, months, levels, statuses, outlook, cats, files] = await Promise.all([currentOwed(),
     listReferrals({ partnerId: p.id, limit: 1000 }), rulesFor(), partnerLinkBase(), partnerDashboardBase(),
-    monthProgress(p.id), partnerMonths(p.id), levelHistory(p.id), statusLog(p.id), reviewOutlook(p.id, p.approvedAt), activeCategoryNames()]);
+    monthProgress(p.id), partnerMonths(p.id), levelHistory(p.id), statusLog(p.id), reviewOutlook(p.id, p.approvedAt), activeCategoryNames(), latestDocumentFiles(p.id)]);
   // The referred customers' fields (OS data visibility), masked on the server; the partner's own details are not affected.
   const shownReferrals = referralsFor(referrals, await currentFields());
   const issued = ISSUED_STATUSES.includes(p.status);
+  const formatBytes = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
   const levelOf = (n: number) => rules.levels.find((l) => l.level === n) ?? rules.levels[0];
   const current = levelOf(p.level);
   const self = `/partners/${p.code ?? p.id}`;
@@ -181,18 +185,30 @@ export default async function PartnerPage({ params, searchParams }: { params: Pr
       <div className="grid gap-4 lg:grid-cols-2">
         {issued && (
           <Panel title="Legal documents" icon="file" tone={p.documentsComplete ? 'good' : 'wait'} actions={<span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${p.documentsComplete ? 'bg-emerald-600/10 text-emerald-700 dark:text-emerald-300' : 'bg-amber-500/10 text-amber-700 dark:text-amber-300'}`}>{p.documentsComplete ? 'All required received' : 'Required documents pending'}</span>}>
-            <form action={documentsAction} className="space-y-2">
-              {hidden}
-              {PARTNER_DOCUMENTS.map((d) => (
-                <label key={d.key} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-ink transition-colors hover:bg-inset/60">
-                  <input type="checkbox" name="documents" value={d.key} defaultChecked={!!p.documents[d.key]} className="size-4 accent-accent" />
-                  {d.label}
-                  {p.documents[d.key] && <span className="tnum text-xs text-ink-muted">received {formatDate(p.documents[d.key])}</span>}
-                </label>
-              ))}
-              <p className="text-xs text-ink-muted">Only that a document was received is kept here. Keep the documents themselves in the partner file.</p>
-              <button type="submit" className={button}>Save documents</button>
-            </form>
+            <form id="docs-form" action={documentsAction}>{hidden}</form>
+            <div className="space-y-1">
+              {PARTNER_DOCUMENTS.map((d) => {
+                const f = files[d.key];
+                return (
+                  <div key={d.key} className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-ink transition-colors hover:bg-inset/60">
+                    <label className="flex min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <input type="checkbox" form="docs-form" name="documents" value={d.key} defaultChecked={!!p.documents[d.key]} className="size-4 accent-accent" />
+                      {d.label}
+                      {p.documents[d.key] && <span className="tnum text-xs text-ink-muted">received {formatDate(p.documents[d.key])}</span>}
+                    </label>
+                    {f && (
+                      <a href={withBase(`${self}/documents/${f.id}`)} target="_blank" rel="noopener" className="max-w-40 truncate text-xs font-medium text-accent hover:underline"
+                        title={`${f.fileName} · ${formatBytes(f.sizeBytes)} · uploaded ${formatDateTime(f.uploadedAt)}${f.uploadedBy ? ` by ${f.uploadedBy.replace(/^U-/, '')}` : ''}${f.earlier ? ` · ${f.earlier} earlier file${f.earlier === 1 ? '' : 's'} kept` : ''}`}>
+                        View
+                      </a>
+                    )}
+                    <DocumentUpload action={withBase(`${self}/documents`)} kind={d.key} label={d.label} accept={DOCUMENT_ACCEPT} replace={!!f} className={button} />
+                  </div>
+                );
+              })}
+            </div>
+            <p className="mt-2 text-xs text-ink-muted">PDF, JPG, PNG or WebP up to 10 MB. Uploading marks the document received; files are kept encrypted and every opening is logged. A document received on paper can be ticked instead.</p>
+            <button type="submit" form="docs-form" className={`${button} mt-2`}>Save ticks</button>
           </Panel>
         )}
 
