@@ -1,6 +1,7 @@
 import { DECLINE_MESSAGE } from '@/lib/partners/constants';
 import { registerReferral } from '@/lib/partners/store';
 import { CORS, readJson } from '../cors';
+import { clientIp, tooMany } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -16,6 +17,11 @@ export function OPTIONS() {
 export async function POST(request: Request) {
   const body = await readJson(request);
   if (!body) return Response.json({ ok: false, error: 'Expected a JSON object.' }, { status: 400, headers: CORS });
+  // A script can't fill a partner's link with numbers: 20 an hour from one address, 60 a day on one Partner ID.
+  const ip = clientIp(request), partner = String(body.partner ?? '').trim().toUpperCase();
+  if (tooMany(`refer:${ip}`, 20, 60 * 60_000) || tooMany(`refer-partner:${partner}`, 60, 24 * 60 * 60_000)) {
+    return Response.json({ ok: false, error: 'Too many registrations right now. Please try again later.' }, { status: 429, headers: CORS });
+  }
   try {
     const result = await registerReferral(String(body.partner ?? ''), (key) => body[key]);
     if (result.kind === 'inactive') return Response.json({ ok: false, error: 'This partner link is no longer active.' }, { status: 404, headers: CORS });

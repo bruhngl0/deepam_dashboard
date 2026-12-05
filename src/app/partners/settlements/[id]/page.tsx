@@ -40,7 +40,7 @@ export default async function SettlementPage({ params, searchParams }: { params:
   await requireUser();
   await refreshReferrals();
   const [{ id }, sp] = await Promise.all([params, searchParams]);
-  const s = await settlement(Number(id));
+  const s = /^\d{1,9}$/.test(id) ? await settlement(Number(id)) : null;
   if (!s) notFound();
   const [pays, adjs, collabs, owed] = await Promise.all([payments(s.id), adjustments({ settlementId: s.id }), collaborations(s.partnerId), currentOwed()]);
   // Vendor Outstanding (OS data visibility): opening and closing balances, net payable and what is outstanding show

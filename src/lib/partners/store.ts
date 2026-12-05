@@ -248,6 +248,9 @@ export async function markPaid(partnerId: number, month: string, reference: stri
     if (!p) throw new PartnerError('Unknown partner');
     if (p.status === 'on_hold') throw new PartnerError('This partner is on hold: payouts are stopped until the review ends');
     if (month >= p.this_month) throw new PartnerError('A month is paid after it ends, once its sales are final');
+    // From partner_settlements_from (Nov 2026) months are paid on Settlements only: paying here too would pay twice.
+    const [{ from }] = rowsOf<{ from: string }>(await t.execute(sql`SELECT COALESCE((SELECT value #>> '{}' FROM settings WHERE key = 'partner_settlements_from'), '2026-11') AS from`));
+    if (month >= from) throw new PartnerError('This month is paid on Settlements (verify → approve → pay), not here');
     const lines = rowsOf(await t.execute(sql`
       UPDATE partner_commissions SET status = 'paid', paid_at = now(), payout_reference = ${reference}
       WHERE partner_id = ${partnerId} AND payout_month = ${month} AND status = 'validated' RETURNING id`)).length;
@@ -282,3 +285,12 @@ export async function declineExistingReferral(id: number, byText: string | null,
   await refreshReferrals();
 }
 
+
+let lastPublicRefresh = 0;
+/** For public pages (a partner's dashboard): the full refresh at most once a minute. True when it ran. */
+export async function refreshReferralsAtMostEveryMinute(): Promise<boolean> {
+  if (Date.now() - lastPublicRefresh < 60_000) return false;
+  lastPublicRefresh = Date.now();
+  await refreshReferrals();
+  return true;
+}

@@ -351,6 +351,13 @@
       "when": 1795677600000,
       "tag": "0049_ananta_partners",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1796282400000,
+      "tag": "0050_partner_fixes",
+      "breakpoints": true
     }
   ]
 }

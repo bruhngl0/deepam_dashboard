@@ -45,7 +45,7 @@ describe.skipIf(!url)('partner program rules', () => {
         `INSERT INTO partners (partner_code, full_name, contact, phone_e164, email, category, city, consent_at, status, dashboard_token, approved_at, level)
          VALUES ($1, 'Test partner', $2, $2, 't@example.com', 'Fashion Stylists', 'Bengaluru', now(), 'approved', $3,
                  (($4 || '-10')::date + time '12:00') AT TIME ZONE 'Asia/Kolkata', 1) RETURNING id`,
-        [`DPR-8${String(n).padStart(5, '0')}${++seq}`, phone(), `rules-token-${n}-${seq}-abcdefghijklmnop`, approvedMonth])).id;
+        [`APR-8${String(n).padStart(5, '0')}${++seq}`, phone(), `rules-token-${n}-${seq}-abcdefghijklmnop`, approvedMonth])).id;
       /**
        * A referred customer of `partnerId` who buys on the 15th of `m`: value before GST `net` (the bill carries 5% GST
        * on top), at store `store`. Returns the voucher number.

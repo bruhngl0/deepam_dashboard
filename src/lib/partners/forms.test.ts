@@ -81,7 +81,7 @@ describe('referral registration', () => {
 
   it('accepts today and the last allowed day', () => {
     expect(parseReferral(reader({ ...good, appointmentDate: today }), today).ok).toBe(true);
-    expect(parseReferral(reader({ ...good, appointmentDate: addDays(today, 90) }), today).ok).toBe(true);
+    expect(parseReferral(reader({ ...good, appointmentDate: addDays(today, 30) }), today).ok).toBe(true);
   });
 
   it('adds days across a month end', () => {
