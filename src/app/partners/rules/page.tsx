@@ -41,7 +41,7 @@ export default async function RulesPage({ searchParams }: { searchParams: Promis
                   <p className="font-medium text-ink">From {monthLabel(v.effectiveMonth)} · {v.reason} <span className="font-normal text-ink-muted">({v.changedBy})</span></p>
                   <ul className="mt-1 list-disc pl-5 text-xs text-ink-2">{versionChanges(current, v).map((c) => <li key={c}>{c}</li>)}</ul>
                 </div>
-                <form action={cancelRulesAction}><input type="hidden" name="version" value={v.id} /><input type="hidden" name="back" value="/partners/rules" /><button type="submit" className={button}>Cancel</button></form>
+                <form action={cancelRulesAction}><input type="hidden" name="version" value={v.id} /><input type="hidden" name="back" value="/rules" /><button type="submit" className={button}>Cancel</button></form>
               </li>
             ))}
           </ul>
@@ -49,7 +49,7 @@ export default async function RulesPage({ searchParams }: { searchParams: Promis
       )}
 
       <form action={rulesAction} className="space-y-6">
-        <input type="hidden" name="back" value="/partners/rules" />
+        <input type="hidden" name="back" value="/rules" />
         <Panel title="Levels" icon="rupee" flush
           description={<>In force for {monthLabel(month)}: version {current.id}, from {monthLabel(current.effectiveMonth)}. A level runs from its From amount to just below the next level&rsquo;s. Commission level and bonus come from the month&rsquo;s own sales; personal discount from the partnership level.</>}>
           {/* The levels as the program rules state them. */}
@@ -172,13 +172,13 @@ export default async function RulesPage({ searchParams }: { searchParams: Promis
                   <td className={`tnum ${td} text-right`}>{c.partners}</td>
                   <td className={td}>
                     <form action={categoryAction}>
-                      <input type="hidden" name="back" value="/partners/rules" /><input type="hidden" name="name" value={c.name} /><input type="hidden" name="op" value={c.active ? 'hide' : 'show'} />
+                      <input type="hidden" name="back" value="/rules" /><input type="hidden" name="name" value={c.name} /><input type="hidden" name="op" value={c.active ? 'hide' : 'show'} />
                       <button type="submit" className="text-xs text-ink-2 hover:text-ink hover:underline">{c.active ? 'Shown · hide' : 'Hidden · show'}</button>
                     </form>
                   </td>
                   <td className={td}>
                     <form action={categoryAction} className="flex gap-1">
-                      <input type="hidden" name="back" value="/partners/rules" /><input type="hidden" name="name" value={c.name} /><input type="hidden" name="op" value="rename" />
+                      <input type="hidden" name="back" value="/rules" /><input type="hidden" name="name" value={c.name} /><input type="hidden" name="op" value="rename" />
                       <input name="to" required maxLength={60} defaultValue={c.name} className={`${control} py-1 text-xs`} aria-label={`New name for ${c.name}`} />
                       <button type="submit" className="rounded-lg border border-line px-2 text-xs text-ink-2 hover:bg-inset">Rename</button>
                     </form>
@@ -189,7 +189,7 @@ export default async function RulesPage({ searchParams }: { searchParams: Promis
           </table>
         </div>
         <form action={categoryAction} className="flex flex-wrap gap-2 border-t border-grid px-5 py-4">
-          <input type="hidden" name="back" value="/partners/rules" /><input type="hidden" name="op" value="add" />
+          <input type="hidden" name="back" value="/rules" /><input type="hidden" name="op" value="add" />
           <input name="name" required maxLength={60} placeholder="New category" className={`${control} w-64`} aria-label="New category" />
           <button type="submit" className={button}>Add category</button>
         </form>

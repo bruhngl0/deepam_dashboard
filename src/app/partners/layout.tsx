@@ -21,17 +21,17 @@ export default async function PartnersLayout({ children }: { children: React.Rea
   const [options, cats] = await Promise.all([getFilterOptions(), categories()]);
 
   const pages: FilterPage[] = [
-    { path: '/partners', store: true, period: 'range', note: 'Referrals by registration date and store; bills by bill date and store. Partner counts are as they stand today. Default: all dates.' },
-    { path: '/partners/list', store: true, period: 'range', periodLabel: 'Applied', fields: [
+    { path: '/', store: true, period: 'range', note: 'Referrals by registration date and store; bills by bill date and store. Partner counts are as they stand today. Default: all dates.' },
+    { path: '/list', store: true, period: 'range', periodLabel: 'Applied', fields: [
       { kind: 'select', param: 'status', label: 'Status', all: 'All', options: PARTNER_STATUSES.map((s) => ({ value: s, label: PARTNER_STATUS_LABEL[s] })) },
       { kind: 'select', param: 'category', label: 'Category', all: 'All', options: cats.map((c) => ({ value: c.name, label: c.name })) },
       { kind: 'search', param: 'q', placeholder: 'Name, Partner ID, phone, email, city' }],
       note: 'Store: partners with a referral who chose that store or billed there.' },
-    { path: '/partners/referrals', store: true, period: 'range', periodLabel: 'Registered', fields: [
+    { path: '/referrals', store: true, period: 'range', periodLabel: 'Registered', fields: [
       { kind: 'select', param: 'status', label: 'Status', all: 'All', options: REFERRAL_STATUSES.map((s) => ({ value: s, label: REFERRAL_STATUS_LABEL[s] })) },
       { kind: 'search', param: 'q', placeholder: 'Customer, phone, CUS- or APR- ID, partner' }],
       note: 'Bills to validate are narrowed by bill date and store; referrals by registration date and preferred store (or a bill there).' },
-    { path: '/partners/payouts', period: 'month', note: 'A payout covers every store: each partner is paid once per month.' },
+    { path: '/payouts', period: 'month', note: 'A payout covers every store: each partner is paid once per month.' },
   ];
 
   return (

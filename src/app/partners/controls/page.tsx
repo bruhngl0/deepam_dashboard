@@ -16,7 +16,7 @@ import { adjustmentAction, claimAction, flagAction, retroAction } from '../progr
 import { ByField, Empty, Notices, Panel, PartnerHeader, Pill, Stat, td, th, tr, Who } from '../ui';
 
 export const dynamic = 'force-dynamic';
-const back = '/partners/controls';
+const back = '/controls';
 const Hidden = ({ values }: { values: Record<string, string | number> }) => <>{Object.entries(values).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}<input type="hidden" name="back" value={back} /></>;
 
 export default async function ControlsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -45,7 +45,7 @@ export default async function ControlsPage({ searchParams }: { searchParams: Pro
             {allFlags.slice(0, 60).map((f) => (
               <tr key={f.id} className={tr}>
                 <td className={td}><Pill tone={f.status === 'open' ? 'bad' : f.status === 'cleared' ? 'good' : 'quiet'}>{FLAG_LABEL[f.kind] ?? f.kind}</Pill><span className="mt-1 block text-xs text-ink-muted">{formatDate(f.at)} · {f.by}</span></td>
-                <td className={td}>{f.partnerName ? <Who name={f.partnerName} sub={f.partnerCode ?? ''} href={`/partners/${f.partnerCode ?? f.partnerId}`} /> : '—'}</td>
+                <td className={td}>{f.partnerName ? <Who name={f.partnerName} sub={f.partnerCode ?? ''} href={`/${f.partnerCode ?? f.partnerId}`} /> : '—'}</td>
                 <td className={`${td} font-mono text-xs`}>{f.voucher ?? '—'}</td>
                 <td className={`${td} max-w-md text-ink-2`}>{f.detail}</td>
                 <td className={td}>{f.status === 'open' ? (
@@ -124,7 +124,7 @@ export default async function ControlsPage({ searchParams }: { searchParams: Pro
           </Panel>
         </div>
       </div>
-      <p className="text-xs text-ink-muted">Bills to validate are on <Link href="/partners/referrals" className="underline">Referrals</Link>.</p>
+      <p className="text-xs text-ink-muted">Bills to validate are on <Link href="/referrals" className="underline">Referrals</Link>.</p>
     </main>
   );
 }

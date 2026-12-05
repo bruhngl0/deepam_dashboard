@@ -41,7 +41,7 @@ export default async function ReferralsPage({ searchParams }: { searchParams: Pr
   const pending = shownPending.rows, referrals = shownReferrals.rows, toVerify = shownToVerify.rows;
   const restricted = shownReferrals.restricted;
   const query = new URLSearchParams(Object.entries({ store: stores ?? '', from: from ?? '', to: to ?? '', status, q: search }).filter(([, v]) => v)).toString();
-  const back = `/partners/referrals${query ? `?${query}` : ''}`;
+  const back = `/referrals${query ? `?${query}` : ''}`;
   const filtered = !!(status || search || from || to || stores);
 
   return (
@@ -62,7 +62,7 @@ export default async function ReferralsPage({ searchParams }: { searchParams: Pr
                     <td className={td}><Who name={r.fullName} sub={restricted?.phone
                       ? <><PhoneShown shown={r.phone || null} phoneRef={r.phoneRef} />{r.customerCode ? ` · ${r.customerCode}` : ''}</>
                       : `${formatPhone(r.phone)}${r.customerCode ? ` · ${r.customerCode}` : ''}`} href={r.customerCode ? `/crm/buyers/${r.customerCode}` : undefined} /></td>
-                    <td className={td}><Who name={r.partnerName} sub={r.partnerCode ?? ''} href={`/partners/${r.partnerCode ?? r.partnerId}`} /></td>
+                    <td className={td}><Who name={r.partnerName} sub={r.partnerCode ?? ''} href={`/${r.partnerCode ?? r.partnerId}`} /></td>
                     <td className={`tnum ${td} text-ink-2`}>{formatDate(r.registeredAt)}<span className="block text-xs text-ink-muted">valid to {formatDate(r.windowEndsOn)}</span></td>
                     <td className={`tnum ${td} text-ink-2`}>{r.commissions.length ? r.commissions.map((c) => restricted?.history ? `${c.voucherNo}${restricted.history === 'masked' ? ' · Restricted' : ''}` : `${c.voucherNo} · ${formatCurrency(c.billAmount)}`).join(', ') : 'No bill yet'}</td>
                     <td className={td}>
@@ -100,7 +100,7 @@ export default async function ReferralsPage({ searchParams }: { searchParams: Pr
                       <td className={td}><input type="checkbox" name="commission" value={c.id} defaultChecked={!c.unverified} disabled={c.unverified} className="size-4 accent-accent" aria-label={`Validate ${c.voucherNo}`} /></td>
                       <td className={td}><span className="tnum text-ink">{c.voucherNo}</span><span className="tnum block text-xs text-ink-muted">{formatDate(c.billedAt)}{c.storeName ? ` · ${c.storeName}` : ''}</span></td>
                       <td className={td}>{c.customerCode ? <Link href={`/crm/buyers/${c.customerCode}`} className="text-ink hover:text-accent hover:underline">{c.customerName}</Link> : c.customerName}<span className="tnum block text-xs text-ink-muted">{restricted?.phone ? c.phone : formatPhone(c.phone)}{c.customerCode ? ` · ${c.customerCode}` : ''}</span></td>
-                      <td className={td}><Who name={c.partnerName} sub={`${c.partnerCode ?? ''}${c.commissionLevel ? ` · ${monthLabel(c.month)}: Level ${c.commissionLevel}` : ''}`} href={`/partners/${c.partnerCode ?? c.partnerId}`} /></td>
+                      <td className={td}><Who name={c.partnerName} sub={`${c.partnerCode ?? ''}${c.commissionLevel ? ` · ${monthLabel(c.month)}: Level ${c.commissionLevel}` : ''}`} href={`/${c.partnerCode ?? c.partnerId}`} /></td>
                       <td className={`tnum ${td} text-ink-2`}>{formatDate(c.registeredAt)}</td>
                       <td className={`tnum ${td} text-right text-ink`}>{restricted?.history ? restricted.history === 'masked' ? 'Restricted' : '' : formatCurrency(c.billAmount)}</td>
                       <td className={`tnum ${td} text-right text-ink-2`}>{restricted?.history ? restricted.history === 'masked' ? 'Restricted' : '' : formatCurrency(c.net)}</td>

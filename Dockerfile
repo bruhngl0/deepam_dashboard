@@ -29,6 +29,10 @@ ENV NEXT_TELEMETRY_DISABLED=1
 # Build-time-only placeholder — see the header comment. The real value comes
 # from the App Runner service's runtime environment, not from this image.
 ENV DATABASE_URL="postgresql://build:build@localhost:5432/build"
+# The same code builds two apps: the CRM (default) and Ananta Partners (--build-arg APP_BASE_PATH=/anantapartner,
+# src/lib/base-path.ts). The basePath is fixed at build time.
+ARG APP_BASE_PATH=/deepambyananta
+ENV NEXT_PUBLIC_APP_BASE_PATH=$APP_BASE_PATH
 
 RUN npm run build
 

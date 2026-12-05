@@ -17,9 +17,28 @@ async function hit(path: string, sales: boolean, employee = 'DBYA0012') {
 }
 const lockedTo = (res: Response) => (res.status === 303 ? new URL(res.headers.get('location')!).pathname : null);
 
+describe('Ananta Partners moved to /anantapartner', () => {
+  const movedTo = async (path: string) => {
+    const res = await proxy(request(path));
+    return res.status === 308 ? res.headers.get('location') : null;
+  };
+  it('sends the old partner addresses to the new ones, before any sign-in', async () => {
+    expect(await movedTo('/partners')).toBe('http://localhost:3000/anantapartner');
+    expect(await movedTo('/partners/list?status=approved')).toBe('http://localhost:3000/anantapartner/list?status=approved');
+    expect(await movedTo('/partners/APR-00001')).toBe('http://localhost:3000/anantapartner/APR-00001');
+    expect(await movedTo('/deepampartner')).toBe('http://localhost:3000/anantapartner/join');
+    expect(await movedTo('/deepampartner/APR-00001')).toBe('http://localhost:3000/anantapartner/refer/APR-00001');
+    expect(await movedTo('/deepampartner/dashboard/tok')).toBe('http://localhost:3000/anantapartner/dashboard/tok');
+  });
+  it('keeps the public API where other sites post to it', async () => {
+    expect(await movedTo('/deepampartner/api/apply')).toBeNull();
+    expect(await movedTo('/crm')).toBeNull();
+  });
+});
+
 describe('salesperson lock', () => {
   it('sends a calling-desk login from the hub and every module back to the desk', async () => {
-    for (const path of ['/', '/flow', '/daily', '/hr', '/hr/employees', '/crm', '/crm/buyers', '/marketing', '/marketing-team', '/vendor', '/partners', '/store-manager', '/__gate']) {
+    for (const path of ['/', '/flow', '/daily', '/hr', '/hr/employees', '/crm', '/crm/buyers', '/marketing', '/marketing-team', '/vendor', '/store-manager', '/__gate']) {
       expect(lockedTo(await hit(path, true)), path).toBe(`${BASE_PATH}/sales/workspace`);
     }
   });

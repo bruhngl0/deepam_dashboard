@@ -44,7 +44,7 @@ export default async function PartnerPage({ params, searchParams }: { params: Pr
   const formatBytes = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
   const levelOf = (n: number) => rules.levels.find((l) => l.level === n) ?? rules.levels[0];
   const current = levelOf(p.level);
-  const self = `/partners/${p.code ?? p.id}`;
+  const self = `/${p.code ?? p.id}`;
   const hidden = <><input type="hidden" name="id" value={p.id} /><input type="hidden" name="back" value={self} /></>;
   const referralLink = p.code ? `${linkBase}/${p.code}` : null;
   const dashboardLink = p.dashboardToken ? `${dashBase}/${p.dashboardToken}` : null;
@@ -57,7 +57,7 @@ export default async function PartnerPage({ params, searchParams }: { params: Pr
 
   return (
     <main className="mx-auto w-full max-w-[92rem] space-y-6 px-4 py-8 sm:px-6 lg:px-8">
-      <Link href="/partners/list" className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface py-1 pr-3 pl-2 text-xs font-medium text-ink-2 shadow-sm transition-colors hover:bg-inset hover:text-ink">
+      <Link href="/list" className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface py-1 pr-3 pl-2 text-xs font-medium text-ink-2 shadow-sm transition-colors hover:bg-inset hover:text-ink">
         <Icon name="back" className="size-3.5" />Partners
       </Link>
       <section className={`${card} flex flex-wrap items-center justify-between gap-5 p-5 sm:p-6`}>

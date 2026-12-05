@@ -18,7 +18,7 @@ const str = (form: FormData, key: string, max = 500) => String(form.get(key) ?? 
 const orNull = (s: string) => s || null;
 const back = (form: FormData, fallback: string) => {
   const to = str(form, 'back', 300);
-  return to.startsWith('/partners') ? to : fallback;
+  return /^\/(?![/\\])/.test(to) ? to : fallback;
 };
 const withParam = (path: string, key: string, value: string) => `${path}${path.includes('?') ? '&' : '?'}${key}=${encodeURIComponent(value)}`;
 
@@ -36,7 +36,7 @@ async function act(form: FormData, fallback: string, run: () => Promise<string |
     if (e instanceof PartnerError) redirect(withParam(to, 'error', e.message));
     throw e;
   }
-  revalidatePath('/partners', 'layout');
+  revalidatePath('/', 'layout');
   if (alert) {
     await reportToOs({
       subject: `${alert}: ${notice || 'changed'}`,
@@ -78,8 +78,8 @@ const partnerId = (form: FormData) => {
 
 /** Any status change (approve, reject, hold, suspend, reactivate, terminate): `to`, a reason and the name of who made it. */
 export async function statusAction(form: FormData) {
-  await guard(form, '/partners/list', 'approve');
-  await act(form, '/partners/list', async () => {
+  await guard(form, '/list', 'approve');
+  await act(form, '/list', async () => {
     const to = PARTNER_STATUSES.find((x) => x === str(form, 'to', 20)) as PartnerStatus | undefined;
     if (!to) throw new PartnerError('Choose the new status');
     const code = await setPartnerStatus(partnerId(form), to, orNull(str(form, 'reason')), orNull(str(form, 'by', 80)));
@@ -87,15 +87,15 @@ export async function statusAction(form: FormData) {
   }, 'Partner status');
 }
 export async function levelAction(form: FormData) {
-  await guard(form, '/partners/list', 'edit');
-  await act(form, '/partners/list', async () => {
+  await guard(form, '/list', 'edit');
+  await act(form, '/list', async () => {
     await setPartnerLevel(partnerId(form), form.get('level'), orNull(str(form, 'reason')), orNull(str(form, 'by', 80)));
     return 'Partnership level changed';
   }, 'Partner level');
 }
 export async function detailsAction(form: FormData) {
-  await guard(form, '/partners/list', 'edit');
-  await act(form, '/partners/list', async () => {
+  await guard(form, '/list', 'edit');
+  await act(form, '/list', async () => {
     const fullName = str(form, 'fullName', 120), email = str(form, 'email', 160).toLowerCase(), city = str(form, 'city', 80), category = str(form, 'category', 60);
     if (!fullName || !email || !city) throw new PartnerError('Name, email and city are required');
     const allowed = await activeCategoryNames();
@@ -105,17 +105,17 @@ export async function detailsAction(form: FormData) {
   });
 }
 export async function documentsAction(form: FormData) {
-  await guard(form, '/partners/list', 'edit');
-  await act(form, '/partners/list', async () => { await savePartnerDocuments(partnerId(form), form.getAll('documents').map(String)); return 'Documents saved'; });
+  await guard(form, '/list', 'edit');
+  await act(form, '/list', async () => { await savePartnerDocuments(partnerId(form), form.getAll('documents').map(String)); return 'Documents saved'; });
 }
 export async function rotateLinkAction(form: FormData) {
-  await guard(form, '/partners/list', 'edit');
-  await act(form, '/partners/list', async () => { await rotateDashboardLink(partnerId(form)); return 'New dashboard link made; the old one no longer opens'; });
+  await guard(form, '/list', 'edit');
+  await act(form, '/list', async () => { await rotateDashboardLink(partnerId(form)); return 'New dashboard link made; the old one no longer opens'; });
 }
 
 export async function validateAction(form: FormData) {
-  await guard(form, '/partners/referrals', 'approve');
-  await act(form, '/partners/referrals', async () => {
+  await guard(form, '/referrals', 'approve');
+  await act(form, '/referrals', async () => {
     const ids = form.getAll('commission').map(Number).filter((n) => Number.isInteger(n) && n > 0);
     if (!ids.length) throw new PartnerError('Tick at least one bill to validate');
     const { validated, unverified } = await validateCommissions(ids);
@@ -125,8 +125,8 @@ export async function validateAction(form: FormData) {
 }
 export async function verifyReferralAction(form: FormData) {
   // Existing customers' referrals are verified by management (rules 10.11): approve, not edit.
-  await guard(form, '/partners/referrals', 'approve');
-  await act(form, '/partners/referrals', async () => {
+  await guard(form, '/referrals', 'approve');
+  await act(form, '/referrals', async () => {
     const id = idOf(form, 'referral');
     if (str(form, 'decision', 10) === 'decline') {
       await declineExistingReferral(id, orNull(str(form, 'by', 80)), orNull(str(form, 'note')));
@@ -137,17 +137,17 @@ export async function verifyReferralAction(form: FormData) {
   });
 }
 export async function rejectCommissionAction(form: FormData) {
-  await guard(form, '/partners/referrals', 'approve');
-  await act(form, '/partners/referrals', async () => { await rejectCommission(idOf(form, 'commission'), str(form, 'note')); return 'Commission rejected'; }, 'Partner commission');
+  await guard(form, '/referrals', 'approve');
+  await act(form, '/referrals', async () => { await rejectCommission(idOf(form, 'commission'), str(form, 'note')); return 'Commission rejected'; }, 'Partner commission');
 }
 export async function reopenCommissionAction(form: FormData) {
-  await guard(form, '/partners/referrals', 'edit');
-  await act(form, '/partners/referrals', async () => { await reopenCommission(idOf(form, 'commission')); return 'Moved back to validate'; });
+  await guard(form, '/referrals', 'edit');
+  await act(form, '/referrals', async () => { await reopenCommission(idOf(form, 'commission')); return 'Moved back to validate'; });
 }
 
 export async function markPaidAction(form: FormData) {
-  await guard(form, '/partners/payouts', 'approve');
-  await act(form, '/partners/payouts', async () => {
+  await guard(form, '/payouts', 'approve');
+  await act(form, '/payouts', async () => {
     const month = str(form, 'month', 7);
     if (!MONTH.test(month)) throw new PartnerError('Unknown month');
     const n = await markPaid(partnerId(form), month, str(form, 'reference', 120));
@@ -163,8 +163,8 @@ const amount = (form: FormData, key: string, label: string) => {
 };
 
 export async function rulesAction(form: FormData) {
-  await guard(form, '/partners/rules', 'edit');
-  await act(form, '/partners/rules', async () => {
+  await guard(form, '/rules', 'edit');
+  await act(form, '/rules', async () => {
     const levels: RuleLevel[] = [1, 2, 3, 4, 5].map((level) => ({
       level,
       name: str(form, `name_${level}`, 60) || `Level ${level}`,
@@ -190,12 +190,12 @@ export async function rulesAction(form: FormData) {
   }, 'Partner rules');
 }
 export async function cancelRulesAction(form: FormData) {
-  await guard(form, '/partners/rules', 'edit');
-  await act(form, '/partners/rules', async () => { await cancelScheduledVersion(idOf(form, 'version')); return 'Scheduled rules cancelled'; }, 'Partner rules');
+  await guard(form, '/rules', 'edit');
+  await act(form, '/rules', async () => { await cancelScheduledVersion(idOf(form, 'version')); return 'Scheduled rules cancelled'; }, 'Partner rules');
 }
 export async function categoryAction(form: FormData) {
-  await guard(form, '/partners/rules', 'edit');
-  await act(form, '/partners/rules', async () => {
+  await guard(form, '/rules', 'edit');
+  await act(form, '/rules', async () => {
     const op = str(form, 'op', 10), name = str(form, 'name', 60);
     if (op === 'add') { await addCategory(name); return 'Category added'; }
     if (op === 'rename') { await renameCategory(name, str(form, 'to', 60)); return 'Category renamed'; }

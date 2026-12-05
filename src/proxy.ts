@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { BASE_PATH, PEER_URLS } from '@/lib/base-path';
+import { BASE_PATH, CRM_BASE, IS_PARTNER_APP, PARTNER_APP_BASE, PEER_URLS } from '@/lib/base-path';
+import { isPartnerRoute, toExternal, toInternal } from '@/lib/partners/paths';
 import { gateAccess, osFields, osGrant, osSignedIn, osSubject, siteGate, type GateConfig, type GateModule, type OsFields } from '@/lib/site-gate';
 import { FIELDS_HEADER, USER_HEADER } from '@/lib/fields';
 import { ACCESS_HEADER, cleanAccess, decide, PAGE_HEADER, scopedStoreParam, serializeAccess } from '@/lib/access';
@@ -24,10 +25,47 @@ const partners: GateModule = { key: 'partners', label: 'Ananta Partner Network',
 const under = (pathname: string, ...prefixes: string[]) =>
   prefixes.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
+/**
+ * The app route a request is for. The Ananta Partners build (hemparshwa.com/anantapartner) serves the partner routes
+ * at clean addresses (lib/partners/paths.ts; next.config.ts rewrites them after this proxy), so access is decided on
+ * the route, not the address.
+ */
+const routeOf = (pathname: string) => (IS_PARTNER_APP ? toInternal(pathname) : pathname);
+
+/** The address the browser used (origin), as the front door passes it on. */
+function originOf(req: NextRequest) {
+  const proto = req.headers.get('x-forwarded-proto')?.split(',')[0].trim() || req.nextUrl.protocol.replace(':', '');
+  const host = req.headers.get('x-forwarded-host')?.split(',')[0].trim() || req.headers.get('host') || req.nextUrl.host;
+  return `${proto}://${host}`;
+}
+
+/**
+ * Ananta Partners moved out of the CRM to hemparshwa.com/anantapartner (5 Dec 2026). The CRM sends its old partner
+ * addresses there (the public API stays, for forms posted from other sites); the Ananta Partners build sends anything
+ * that is not a partner page back to the CRM.
+ */
+function moved(req: NextRequest): NextResponse | null {
+  const { pathname, search } = req.nextUrl;
+  if (IS_PARTNER_APP) {
+    // The routes' own names (/partners/list, /deepampartner/…) as an address: to the clean one.
+    if (under(pathname, '/partners', '/deepampartner') && !under(pathname, '/deepampartner/api')) {
+      const to = toExternal(pathname);
+      return NextResponse.redirect(`${originOf(req)}${PARTNER_APP_BASE}${to === '/' ? '' : to}${search}`, 308);
+    }
+    const route = toInternal(pathname);
+    if (isPartnerRoute(route) || under(route, '/__gate', '/api')) return null;
+    return NextResponse.redirect(`${originOf(req)}${CRM_BASE}${pathname}${search}`, { status: 307, headers: { 'Cache-Control': 'no-store' } });
+  }
+  if (!under(pathname, '/partners', '/deepampartner') || under(pathname, '/deepampartner/api')) return null;
+  const to = toExternal(pathname);
+  return NextResponse.redirect(`${originOf(req)}${PARTNER_APP_BASE}${to === '/' ? '' : to}${search}`, 308);
+}
+
 const gate: GateConfig = {
   appName: 'Deepam by Ananta',
   modules: [overview, customer, hr, marketing, vendor, partners],
-  moduleFor(pathname) {
+  moduleFor(address) {
+    const pathname = routeOf(address);
     // App Runner's health check, and server-to-server routes that carry their own tokens.
     if (under(pathname, '/api/health', '/api/integration', '/api/marketing/sheet-sync/cron', '/api/marketing/google-ads-sync')) return null;
     // Salespeople sign in to their own profiles there instead.
@@ -52,7 +90,7 @@ const gate: GateConfig = {
   // The old subdomains and their sslip.io twins stay accepted while bookmarks and open tabs still use them.
   basePath: BASE_PATH,
   // One sign-in: someone signed in to Hemparshwa OS gets in with their OS session (site-gate.ts, osSignIn).
-  osApp: 'crm',
+  osApp: IS_PARTNER_APP ? 'anantapartner' : 'crm',
   peers: [
     ...Object.values(PEER_URLS),
     ...['vendor', 'rc', 'walktrack'].flatMap((app) => [`https://${app}.hemparshwa.com`, `https://${app}.13-234-229-86.sslip.io`]),
@@ -110,7 +148,7 @@ function admit(req: NextRequest, headers: Headers, grant: unknown | null, fields
   if (grant === null || grant === undefined) return NextResponse.next({ request: { headers } });
   const access = cleanAccess(grant) ?? {};
   headers.set(ACCESS_HEADER, serializeAccess(access));
-  const { pathname } = req.nextUrl;
+  const pathname = routeOf(req.nextUrl.pathname);
   const decision = decide(access, pathname, req.method, req.nextUrl.searchParams.get('module'));
   if (!decision.ok) {
     const page = (req.method === 'GET' || req.method === 'HEAD') && !under(pathname, '/api') && !req.headers.get('rsc');
@@ -151,6 +189,8 @@ export default async function proxy(req: NextRequest) {
   headers.delete(FIELDS_HEADER);
   headers.delete(USER_HEADER);
   const pass = () => NextResponse.next({ request: { headers } });
+  const away = moved(req);
+  if (away) return away;
   const locked = await salesLock(req);
   if (locked) return locked;
   // Someone on a calling-desk login is not signed in from their OS session: the desk keeps working exactly as before

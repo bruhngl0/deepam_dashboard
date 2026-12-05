@@ -39,9 +39,9 @@ export default async function SettlementsPage({ searchParams }: { searchParams: 
     <main className="mx-auto w-full max-w-[92rem] space-y-6 px-4 py-8 sm:px-6 lg:px-8">
       <PartnerHeader icon="wallet" eyebrow="Ananta Partner Network" title={`Settlements · ${monthLabel(month)}`}
         description={`Each partner's statement for the month: commission, bonus, collaborations, incentives and adjustments, less TDS (${t.tdsPercent ?? 2}%). Accounts verify by the ${t.verifyByDay ?? 5}th, management approve by the ${t.approveByDay ?? 10}th, paid by the ${t.payByDay ?? 15}th.`}
-        actions={<span className="inline-flex overflow-hidden rounded-xl border border-line bg-surface shadow-sm"><Link href={`/partners/settlements?month=${shiftMonth(month, -1)}`} className="inline-flex items-center gap-1 px-3 py-2 text-sm font-medium text-ink hover:bg-inset"><Icon name="left" />{monthLabel(shiftMonth(month, -1))}</Link><Link href={`/partners/settlements?month=${shiftMonth(month, 1)}`} className="inline-flex items-center gap-1 border-l border-line px-3 py-2 text-sm font-medium text-ink hover:bg-inset">{monthLabel(shiftMonth(month, 1))}<Icon name="right" /></Link></span>} />
+        actions={<span className="inline-flex overflow-hidden rounded-xl border border-line bg-surface shadow-sm"><Link href={`/settlements?month=${shiftMonth(month, -1)}`} className="inline-flex items-center gap-1 px-3 py-2 text-sm font-medium text-ink hover:bg-inset"><Icon name="left" />{monthLabel(shiftMonth(month, -1))}</Link><Link href={`/settlements?month=${shiftMonth(month, 1)}`} className="inline-flex items-center gap-1 border-l border-line px-3 py-2 text-sm font-medium text-ink hover:bg-inset">{monthLabel(shiftMonth(month, 1))}<Icon name="right" /></Link></span>} />
       <Notices sp={sp} />
-      {month < from && <Callout tone="info" title={`Settlement statements start from ${monthLabel(from)}`}>Earlier months were paid on the <Link href={`/partners/payouts?month=${month}`} className="underline">Payouts</Link> page.</Callout>}
+      {month < from && <Callout tone="info" title={`Settlement statements start from ${monthLabel(from)}`}>Earlier months were paid on the <Link href={`/payouts?month=${month}`} className="underline">Payouts</Link> page.</Callout>}
       {open && <Callout tone="info" title={`${monthLabel(month)} has not ended`}>Statements are created on the 1st of next month. Partners see this month as an estimate on their dashboards.</Callout>}
 
       <div className="grid gap-3 sm:grid-cols-4">
@@ -60,7 +60,7 @@ export default async function SettlementsPage({ searchParams }: { searchParams: 
               {lines.length === 0 && <tr><td colSpan={hideOwed ? 8 : 10}><Empty icon="wallet">No statements for {monthLabel(month)}.</Empty></td></tr>}
               {lines.map((l) => (
                 <tr key={l.id} className={tr}>
-                  <th scope="row" className={`${td} text-left font-normal`}><Who name={l.partnerName} sub={l.partnerCode ?? ''} href={`/partners/settlements/${l.id}`} /></th>
+                  <th scope="row" className={`${td} text-left font-normal`}><Who name={l.partnerName} sub={l.partnerCode ?? ''} href={`/settlements/${l.id}`} /></th>
                   <td className={td}><SettlementBadge status={l.status} />{l.heldLines > 0 && <span className="mt-1 block text-xs text-amber-700 dark:text-amber-300">{l.heldLines} bill{l.heldLines === 1 ? '' : 's'} on hold</span>}{!l.documentsComplete && <span className="mt-1 block text-xs text-amber-700 dark:text-amber-300">Documents pending</span>}</td>
                   <td className={`tnum ${td} text-right`}>{formatCurrency(l.eligibleSales)}{l.level && <span className="block text-xs text-ink-muted">Level {l.level} · {l.percent}%</span>}</td>
                   <td className={`tnum ${td} text-right`}>{formatCurrency(l.standard + l.campaign)}{l.campaign > 0 && <span className="block text-xs text-ink-muted">{formatCurrency(l.campaign)} campaign</span>}</td>

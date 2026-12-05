@@ -42,14 +42,14 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
   const unpaidBonus = (l: (typeof lines)[number]) => (l.bonusPaid ? 0 : l.bonus);
   const toPay = lines.reduce((s, l) => s + l.validated + unpaidBonus(l), 0), paid = lines.reduce((s, l) => s + l.paid + (l.bonusPaid ? l.bonus : 0), 0);
   const open = month >= thisMonthIst();
-  const back = `/partners/payouts?month=${month}`;
+  const back = `/payouts?month=${month}`;
 
   return (
     <main className="mx-auto w-full max-w-[92rem] space-y-6 px-4 py-8 sm:px-6 lg:px-8">
       <PartnerHeader icon="wallet" eyebrow="Ananta Partner Network" title={`Payouts · ${monthLabel(month)}`} description="Each partner's commission for the month (validated bills at the month's level rate) and the monthly bonus. Pay after the month ends, then record the payment reference."
-        actions={<><span className="inline-flex overflow-hidden rounded-xl border border-line bg-surface shadow-sm"><Link href={`/partners/payouts?month=${shift(month, -1)}`} className="inline-flex items-center gap-1 px-3 py-2 text-sm font-medium text-ink hover:bg-inset"><Icon name="left" />{monthLabel(shift(month, -1))}</Link><Link href={`/partners/payouts?month=${shift(month, 1)}`} className="inline-flex items-center gap-1 border-l border-line px-3 py-2 text-sm font-medium text-ink hover:bg-inset">{monthLabel(shift(month, 1))}<Icon name="right" /></Link></span><a data-export href={`${BASE_PATH}/partners/payouts/export?month=${month}`} className={button}><Icon name="download" />Download CSV</a></>} />
+        actions={<><span className="inline-flex overflow-hidden rounded-xl border border-line bg-surface shadow-sm"><Link href={`/payouts?month=${shift(month, -1)}`} className="inline-flex items-center gap-1 px-3 py-2 text-sm font-medium text-ink hover:bg-inset"><Icon name="left" />{monthLabel(shift(month, -1))}</Link><Link href={`/payouts?month=${shift(month, 1)}`} className="inline-flex items-center gap-1 border-l border-line px-3 py-2 text-sm font-medium text-ink hover:bg-inset">{monthLabel(shift(month, 1))}<Icon name="right" /></Link></span><a data-export href={`${BASE_PATH}/partners/payouts/export?month=${month}`} className={button}><Icon name="download" />Download CSV</a></>} />
       <Notices sp={sp} />
-      {onSettlements && <Callout tone="info" title={`${monthLabel(month)} is paid on Settlements`}>Partners are paid from their monthly statement (verify → approve → pay) on <Link href="/partners/settlements" className="text-accent hover:underline">Settlements</Link>. This page shows the month for reference.</Callout>}
+      {onSettlements && <Callout tone="info" title={`${monthLabel(month)} is paid on Settlements`}>Partners are paid from their monthly statement (verify → approve → pay) on <Link href="/settlements" className="text-accent hover:underline">Settlements</Link>. This page shows the month for reference.</Callout>}
       {open && <Callout tone="info" title={`${monthLabel(month)} has not ended`}>Amounts are estimates and move with the month&rsquo;s sales and returns. They can be paid from the 1st of next month.</Callout>}
 
 
@@ -65,11 +65,11 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
             <thead><tr>{['Partner', 'Documents', 'Bills', 'Eligible sales', ...(hideOwed ? [] : ['Commission to pay']), 'Bonus', 'Paid', 'Payment'].map((h, i, all) =>
               <th key={h} scope="col" className={`${th} ${i >= 2 && i <= all.length - 2 ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr></thead>
             <tbody>
-              {lines.length === 0 && <tr><td colSpan={hideOwed ? 7 : 8}><Empty icon="wallet">Nothing validated into {monthLabel(month)}. Validate bills on <Link href="/partners/referrals" className="text-accent hover:underline">Referrals</Link>.</Empty></td></tr>}
+              {lines.length === 0 && <tr><td colSpan={hideOwed ? 7 : 8}><Empty icon="wallet">Nothing validated into {monthLabel(month)}. Validate bills on <Link href="/referrals" className="text-accent hover:underline">Referrals</Link>.</Empty></td></tr>}
               {lines.map((l) => (
                 <tr key={l.partnerId} className={tr}>
-                  <th scope="row" className={`${td} text-left font-normal`}><Who name={l.partnerName} sub={`${l.partnerCode ?? ''} · ${formatPhone(l.phone)}`} href={`/partners/${l.partnerCode ?? l.partnerId}`} /></th>
-                  <td className={td}>{l.documentsComplete ? <span className="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-300"><Icon name="check" className="size-3.5" />Complete</span> : <Link href={`/partners/${l.partnerCode ?? l.partnerId}`} className="inline-flex items-center gap-1 text-xs text-amber-700 hover:underline dark:text-amber-300"><Icon name="alert" className="size-3.5" />Pending: collect before paying</Link>}</td>
+                  <th scope="row" className={`${td} text-left font-normal`}><Who name={l.partnerName} sub={`${l.partnerCode ?? ''} · ${formatPhone(l.phone)}`} href={`/${l.partnerCode ?? l.partnerId}`} /></th>
+                  <td className={td}>{l.documentsComplete ? <span className="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-300"><Icon name="check" className="size-3.5" />Complete</span> : <Link href={`/${l.partnerCode ?? l.partnerId}`} className="inline-flex items-center gap-1 text-xs text-amber-700 hover:underline dark:text-amber-300"><Icon name="alert" className="size-3.5" />Pending: collect before paying</Link>}</td>
                   <td className={`tnum ${td} text-right`}>{formatNumber(l.bills)}</td>
                   <td className={`tnum ${td} text-right text-ink-2`}>{formatCurrency(l.eligibleSales)}{l.commissionLevel && <span className="block text-xs text-ink-muted">Level {l.commissionLevel} · {l.commissionPercent}%</span>}</td>
                   {!hideOwed && <td className={`tnum ${td} text-right font-medium text-ink`}>{l.validated ? owed.show(formatCurrency(l.validated)) : '—'}</td>}
