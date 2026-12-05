@@ -24,7 +24,7 @@ const withParam = (path: string, key: string, value: string) => `${path}${path.i
 async function act(form: FormData, fallback: string, run: () => Promise<string | void>) {
   await requireUser();
   const back = str(form, 'back', 300);
-  const to = back.startsWith('/partners') ? back : fallback;
+  const to = /^\/(?![/\\])/.test(back) ? back : fallback;
   let notice: string | void;
   try {
     notice = await run();
@@ -34,7 +34,7 @@ async function act(form: FormData, fallback: string, run: () => Promise<string |
     if (e instanceof Error && /partner_settlement_payments_ref_uidx/.test(e.message)) redirect(withParam(to, 'error', 'That payment reference has already been recorded'));
     throw e;
   }
-  revalidatePath('/partners', 'layout');
+  revalidatePath('/', 'layout');
   // Every settlement, control and programme decision is reported to Hemparshwa OS for the admins' email.
   const area = fallback.endsWith('/settlements') ? 'Partner settlement' : fallback.endsWith('/controls') ? 'Partner controls' : 'Partner programmes';
   await reportToOs({
@@ -49,7 +49,7 @@ async function act(form: FormData, fallback: string, run: () => Promise<string |
       str(form, 'reference', 120) && `Reference: ${str(form, 'reference', 120)}`,
       str(form, 'reason') && `Reason: ${str(form, 'reason')}`,
     ],
-    path: fallback.endsWith('/settlements') && form.has('id') ? `/partners/settlements/${Number(form.get('id'))}` : fallback,
+    path: fallback.endsWith('/settlements') && form.has('id') ? `/settlements/${Number(form.get('id'))}` : fallback,
     actor: str(form, 'by', 80) || null,
   }).catch((e) => console.error('os alert:', (e as Error).message));
   redirect(notice ? withParam(to, 'notice', notice) : to);
@@ -63,15 +63,15 @@ async function guard(form: FormData, fallback: string, action: Action) {
   // The page the form was posted from (Settlements, Controls or Programs), as actions.ts checks it.
   if (can(await currentAccess(), await currentPage(PATHS.partners), action)) return;
   const back = str(form, 'back', 300);
-  const to = back.startsWith('/partners') ? back : fallback;
+  const to = /^\/(?![/\\])/.test(back) ? back : fallback;
   redirect(withParam(to, 'error', action === 'approve' ? 'You can view partners but not approve, reject or pay.' : 'You can view partners but not change them.'));
 }
 const decision = (form: FormData, approving: string[]): Action => (approving.includes(str(form, 'do', 20)) ? 'approve' : 'edit');
 
 // ── Settlements ──
 export async function settlementAction(form: FormData) {
-  await guard(form, '/partners/settlements', decision(form, ['approve', 'pay']));
-  await act(form, '/partners/settlements', async () => {
+  await guard(form, '/settlements', decision(form, ['approve', 'pay']));
+  await act(form, '/settlements', async () => {
     const s = id(form), by = orNull(str(form, 'by', 80)), reason = orNull(str(form, 'reason'));
     switch (str(form, 'do', 20)) {
       case 'verify': return (await P.verifySettlement(s, by)) === 'pending_approval' ? 'Verified: waiting for management approval' : 'Verified: nothing to pay, the balance carries forward';
@@ -85,8 +85,8 @@ export async function settlementAction(form: FormData) {
   });
 }
 export async function adjustmentAction(form: FormData) {
-  await guard(form, '/partners/controls', decision(form, ['approve']));
-  await act(form, '/partners/controls', async () => {
+  await guard(form, '/controls', decision(form, ['approve']));
+  await act(form, '/controls', async () => {
     if (str(form, 'do', 20) === 'approve') { await P.approveAdjustment(id(form), orNull(str(form, 'by', 80))); return 'Adjustment approved: it goes on the next statement'; }
     await P.addAdjustment(id(form, 'partner'), orNull(str(form, 'month', 7)), form.get('amount'), orNull(str(form, 'reason')), orNull(str(form, 'by', 80)));
     return 'Adjustment entered: another person approves it';
@@ -95,8 +95,8 @@ export async function adjustmentAction(form: FormData) {
 
 // ── Controls ──
 export async function claimAction(form: FormData) {
-  await guard(form, '/partners/controls', 'edit');
-  await act(form, '/partners/controls', async () => {
+  await guard(form, '/controls', 'edit');
+  await act(form, '/controls', async () => {
     if (str(form, 'do', 20) === 'resolve') {
       await P.resolveClaim(id(form), str(form, 'resolution', 10), form.get('share'), orNull(str(form, 'reason')), orNull(str(form, 'by', 80)));
       return 'Claim decided';
@@ -106,15 +106,15 @@ export async function claimAction(form: FormData) {
   });
 }
 export async function retroAction(form: FormData) {
-  await guard(form, '/partners/controls', 'edit');
-  await act(form, '/partners/controls', async () => {
+  await guard(form, '/controls', 'edit');
+  await act(form, '/controls', async () => {
     await P.requestRetro(orNull(str(form, 'voucher', 40)), orNull(str(form, 'partner', 20)), orNull(str(form, 'reason')), orNull(str(form, 'by', 80)));
     return 'Requested: the bill is on hold until someone else approves it below';
   });
 }
 export async function flagAction(form: FormData) {
-  await guard(form, '/partners/controls', 'edit');
-  await act(form, '/partners/controls', async () => {
+  await guard(form, '/controls', 'edit');
+  await act(form, '/controls', async () => {
     const what = str(form, 'do', 20);
     if (what === 'raise') { await P.raiseFlag(id(form, 'partner'), orNull(str(form, 'voucher', 40)), orNull(str(form, 'detail')), orNull(str(form, 'by', 80))); return 'Flag raised'; }
     if (what !== 'cleared' && what !== 'confirmed') throw new PartnerError('Choose clear or confirm');
@@ -125,8 +125,8 @@ export async function flagAction(form: FormData) {
 
 // ── Programs ──
 export async function campaignAction(form: FormData) {
-  await guard(form, '/partners/programs', decision(form, ['active']));
-  await act(form, '/partners/programs', async () => {
+  await guard(form, '/programs', decision(form, ['active']));
+  await act(form, '/programs', async () => {
     const what = str(form, 'do', 20);
     if (what === 'active' || what === 'ended') { await P.setCampaignStatus(id(form), what, orNull(str(form, 'by', 80))); return what === 'active' ? 'Campaign active' : 'Campaign ended'; }
     await P.createCampaign({
@@ -139,16 +139,16 @@ export async function campaignAction(form: FormData) {
   });
 }
 export async function exclusionAction(form: FormData) {
-  await guard(form, '/partners/programs', 'edit');
-  await act(form, '/partners/programs', async () => {
+  await guard(form, '/programs', 'edit');
+  await act(form, '/programs', async () => {
     if (str(form, 'do', 20) === 'end') { await P.endExclusion(id(form)); return 'Exclusion ended'; }
     await P.addExclusion(str(form, 'scope', 10), orNull(str(form, 'value', 60)), orNull(str(form, 'from', 10)), orNull(str(form, 'to', 10)), orNull(str(form, 'reason')), orNull(str(form, 'by', 80)));
     return 'Exclusion added';
   });
 }
 export async function collaborationAction(form: FormData) {
-  await guard(form, '/partners/programs', decision(form, ['approve', 'reject']));
-  await act(form, '/partners/programs', async () => {
+  await guard(form, '/programs', decision(form, ['approve', 'reject']));
+  await act(form, '/programs', async () => {
     const what = str(form, 'do', 20), by = orNull(str(form, 'by', 80));
     if (what === 'approve' || what === 'reject') { await P.decideCollaboration(id(form), what, orNull(str(form, 'reason')), by); return what === 'approve' ? 'Collaboration approved' : 'Collaboration rejected'; }
     if (what === 'complete') { await P.completeCollaboration(id(form), by); return 'Deliverables complete: payable in the month’s statement'; }
@@ -158,8 +158,8 @@ export async function collaborationAction(form: FormData) {
   });
 }
 export async function incentiveAction(form: FormData) {
-  await guard(form, '/partners/programs', decision(form, ['active']));
-  await act(form, '/partners/programs', async () => {
+  await guard(form, '/programs', decision(form, ['active']));
+  await act(form, '/programs', async () => {
     const what = str(form, 'do', 20), by = orNull(str(form, 'by', 80));
     if (what === 'active' || what === 'ended') { await P.setIncentiveStatus(id(form), what, by); return what === 'active' ? 'Incentive active' : 'Incentive ended'; }
     if (what === 'award') { await P.awardIncentive(id(form), id(form, 'partner'), orNull(str(form, 'month', 7)), orNull(str(form, 'note')), by); return 'Incentive awarded'; }
@@ -170,14 +170,14 @@ export async function incentiveAction(form: FormData) {
   });
 }
 export async function personalPurchaseAction(form: FormData) {
-  await guard(form, '/partners/programs', 'edit');
-  await act(form, '/partners/programs', async () => {
+  await guard(form, '/programs', 'edit');
+  await act(form, '/programs', async () => {
     const r = await P.recordPersonalPurchase(id(form, 'partner'), { voucher: orNull(str(form, 'voucher', 40)), purchaseOn: orNull(str(form, 'purchaseOn', 10)),
       value: form.get('value'), otp: form.get('otp') === 'on', note: orNull(str(form, 'note')), by: orNull(str(form, 'by', 80)) });
     return `Recorded: ${r.percent}% on ₹${r.eligible.toLocaleString('en-IN')} = ₹${r.discount.toLocaleString('en-IN')} discount; ₹${r.left.toLocaleString('en-IN')} left this year`;
   });
 }
 export async function entityAction(form: FormData) {
-  await guard(form, '/partners/programs', 'edit');
-  await act(form, '/partners/programs', async () => { await P.setEntity(str(form, 'store', 40), orNull(str(form, 'entity', 80))); return 'Entity saved'; });
+  await guard(form, '/programs', 'edit');
+  await act(form, '/programs', async () => { await P.setEntity(str(form, 'store', 40), orNull(str(form, 'entity', 80))); return 'Entity saved'; });
 }

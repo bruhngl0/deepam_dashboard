@@ -10,7 +10,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const back = (code: string, key: 'notice' | 'error', message: string) =>
-  new Response(null, { status: 303, headers: { Location: withBase(`/partners/${encodeURIComponent(code)}?${key}=${encodeURIComponent(message)}`), 'Cache-Control': 'no-store' } });
+  new Response(null, { status: 303, headers: { Location: withBase(`/${encodeURIComponent(code)}?${key}=${encodeURIComponent(message)}`), 'Cache-Control': 'no-store' } });
 
 /** Upload one legal document for a partner (form fields `kind` and `file`); back to the partner's page. */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -28,7 +28,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!(file instanceof File) || !file.size) return back(code, 'error', 'Choose a file to upload');
   try {
     const notice = await saveDocumentFile(partner.id, String(form.get('kind') ?? ''), { name: file.name, bytes: Buffer.from(await file.arrayBuffer()) }, requestUser(req));
-    revalidatePath('/partners', 'layout');
+    revalidatePath('/', 'layout');
     return back(code, 'notice', notice);
   } catch (e) {
     if (e instanceof PartnerError) return back(code, 'error', e.message);

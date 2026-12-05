@@ -12,7 +12,7 @@ const valuesOf = (form: FormData) => Object.fromEntries([...form.entries()].filt
 export async function applyAction(prev: FormState, form: FormData): Promise<FormState> {
   const result = await applyAsPartner((key) => form.get(key));
   if (result.kind === 'invalid') return { message: result.message, values: valuesOf(form), attempt: prev.attempt + 1 };
-  redirect(result.kind === 'existing' ? '/deepampartner/thank-you?existing=1' : '/deepampartner/thank-you');
+  redirect(result.kind === 'existing' ? '/join/thank-you?existing=1' : '/join/thank-you');
 }
 
 export async function referAction(prev: FormState, form: FormData): Promise<FormState> {
@@ -21,5 +21,5 @@ export async function referAction(prev: FormState, form: FormData): Promise<Form
   if (result.kind === 'inactive') return { message: 'This partner link is no longer active.', values: valuesOf(form), attempt: prev.attempt + 1 };
   if (result.kind === 'invalid') return { message: result.message, values: valuesOf(form), attempt: prev.attempt + 1 };
   if (result.kind === 'declined') return { message: DECLINE_MESSAGE[result.reason], values: {}, attempt: prev.attempt + 1 };
-  redirect(`/deepampartner/${encodeURIComponent(code.toUpperCase())}/thank-you`);
+  redirect(`/refer/${encodeURIComponent(code.toUpperCase())}/thank-you`);
 }

@@ -30,7 +30,7 @@ export function ReferralTable({ referrals, back, showPartner = true, empty, rest
                     ? <><PhoneShown shown={r.phone || null} phoneRef={'phoneRef' in r ? r.phoneRef : null} />{r.customerCode ? ` · ${r.customerCode}` : ''}</>
                     : `${formatPhone(r.phone)}${r.customerCode ? ` · ${r.customerCode}` : ''}`} href={r.customerCode ? `/crm/buyers/${r.customerCode}` : undefined} />
                 </th>
-                {showPartner && <td className={td}><Link href={`/partners/${r.partnerCode ?? r.partnerId}`} className="text-ink hover:text-accent hover:underline">{r.partnerName}</Link><span className="tnum block text-xs text-ink-muted">{r.partnerCode}</span></td>}
+                {showPartner && <td className={td}><Link href={`/${r.partnerCode ?? r.partnerId}`} className="text-ink hover:text-accent hover:underline">{r.partnerName}</Link><span className="tnum block text-xs text-ink-muted">{r.partnerCode}</span></td>}
                 <td className={`${td} text-ink-2`}>{r.occasion}<span className="block text-xs text-ink-muted">{[r.storeName, r.appointmentDate && formatDate(r.appointmentDate)].filter(Boolean).join(' · ')}</span></td>
                 <td className={`tnum ${td} text-ink-2`}>{formatDate(r.registeredAt)}{r.status !== 'declined' && <span className="block text-xs text-ink-muted">Window to {formatDate(r.windowEndsOn)}</span>}</td>
                 <td className={td}><ReferralBadge status={r.status} />{r.declineReason && <span className="mt-1 block max-w-[16rem] text-xs text-ink-muted">{DECLINE_LABEL[r.declineReason]}{r.verifyNote ? `: “${r.verifyNote}”` : ''}</span>}

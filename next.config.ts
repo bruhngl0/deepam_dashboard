@@ -1,11 +1,17 @@
 import type { NextConfig } from "next";
-import { BASE_PATH } from "./src/lib/base-path";
+import { BASE_PATH, IS_PARTNER_APP } from "./src/lib/base-path";
+import { PARTNER_REWRITES } from "./src/lib/partners/paths";
 
 const nextConfig: NextConfig = {
   // Hemparshwa brand URLs: the CRM is served at https://hemparshwa.com/deepambyananta (see src/lib/base-path.ts).
   // The redirects below are app paths; Next prefixes them with the basePath.
   basePath: BASE_PATH,
+  // Ananta Partners build (hemparshwa.com/anantapartner): its clean addresses map onto the partner routes.
+  async rewrites() {
+    return { beforeFiles: IS_PARTNER_APP ? PARTNER_REWRITES : [], afterFiles: [], fallback: [] };
+  },
   async redirects() {
+    if (IS_PARTNER_APP) return [];
     return [
       {
         source: '/crm/marketing/:path*',

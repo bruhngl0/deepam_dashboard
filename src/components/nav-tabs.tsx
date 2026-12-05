@@ -23,7 +23,7 @@ import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { MARKETING_MODULES, marketingModuleHref, marketingModuleOf } from '@/lib/marketing/modules';
 import { OVERVIEW_MODULES } from '@/lib/overview/modules';
-import { withBase, goTo, PEER_URLS } from '@/lib/base-path';
+import { withBase, goTo, IS_PARTNER_APP, PEER_URLS } from '@/lib/base-path';
 
 const CARRIED_PARAMS = ['from', 'to', 'store'];
 
@@ -47,13 +47,13 @@ const HR_TABS = [
 
 // Ananta Partner Network (Deepam Partners). Partners also lights for a partner's own page.
 const PARTNER_TABS = [
-  { href: '/partners', label: 'Overview' },
-  { href: '/partners/list', label: 'Partners', pattern: /^\/partners\/(?!referrals|payouts|settlements|controls|programs|rules)[^/]+$/ },
-  { href: '/partners/referrals', label: 'Referrals' },
-  { href: '/partners/controls', label: 'Controls' },
-  { href: '/partners/settlements', label: 'Settlements', also: '/partners/payouts' },
-  { href: '/partners/programs', label: 'Programs' },
-  { href: '/partners/rules', label: 'Rules' },
+  { href: '/', label: 'Overview' },
+  { href: '/list', label: 'Partners', pattern: /^\/(?:[Aa][Pp][Rr]-\d+|[Dd][Pp][Rr]-\d+|\d+)(?:\/|$)/ },
+  { href: '/referrals', label: 'Referrals' },
+  { href: '/controls', label: 'Controls' },
+  { href: '/settlements', label: 'Settlements', also: '/payouts' },
+  { href: '/programs', label: 'Programs' },
+  { href: '/rules', label: 'Rules' },
 ] as const;
 
 // Overview lives in the separately deployed vendor application; linking to it
@@ -113,14 +113,15 @@ export function NavTabs({ hide = [] }: { hide?: readonly string[] } = {}) {
     );
   }
 
-  const tabs = pathname.startsWith('/crm')
+  // The Ananta Partners build (hemparshwa.com/anantapartner) is only the partner pages.
+  const tabs = IS_PARTNER_APP
+    ? PARTNER_TABS
+    : pathname.startsWith('/crm')
     ? CRM_TABS
     : pathname === '/hr' || pathname.startsWith('/hr/')
       ? HR_TABS
       : pathname.startsWith('/vendor')
       ? VENDOR_TABS
-      : pathname === '/partners' || pathname.startsWith('/partners/')
-      ? PARTNER_TABS
       : null;
 
   if (!tabs) return null;
@@ -147,7 +148,7 @@ export function NavTabs({ hide = [] }: { hide?: readonly string[] } = {}) {
         const active =
           pathname === tab.href ||
           (!!pattern && pattern.test(pathname)) ||
-          (tab.href !== '/crm' && tab.href !== '/hr' && tab.href !== '/partners' && !external && pathname.startsWith(`${tab.href}/`)) ||
+          (tab.href !== '/crm' && tab.href !== '/hr' && tab.href !== '/' && !external && pathname.startsWith(`${tab.href}/`)) ||
           (!!also && (pathname === also || pathname.startsWith(`${also}/`)));
         const className = `shrink-0 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
           active ? 'bg-inset text-ink' : 'text-ink-2 hover:bg-inset hover:text-ink'

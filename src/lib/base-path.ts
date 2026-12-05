@@ -4,7 +4,15 @@
  * themselves. Anything Next does not prefix (fetch, plain <a> and <form action>, next/image src, cookie paths,
  * absolute URLs built from the request) goes through `withBase` or BASE_PATH.
  */
-export const BASE_PATH = '/deepambyananta';
+/**
+ * The same code is built twice (5 Dec 2026): the CRM at /deepambyananta, and Ananta Partners on its own at
+ * /anantapartner (build with NEXT_PUBLIC_APP_BASE_PATH=/anantapartner; lib/partners/paths.ts).
+ */
+export const PARTNER_APP_BASE = '/anantapartner';
+export const CRM_BASE = '/deepambyananta';
+export const BASE_PATH = process.env.NEXT_PUBLIC_APP_BASE_PATH === PARTNER_APP_BASE ? PARTNER_APP_BASE : CRM_BASE;
+/** This build is Ananta Partners (hemparshwa.com/anantapartner), not the CRM. */
+export const IS_PARTNER_APP = BASE_PATH === PARTNER_APP_BASE;
 
 /** An app path ('/api/x') as the browser must request it ('/deepambyananta/api/x'). */
 export const withBase = (path: string) => `${BASE_PATH}${path}`;

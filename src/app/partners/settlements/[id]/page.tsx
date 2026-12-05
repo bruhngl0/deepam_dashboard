@@ -46,11 +46,11 @@ export default async function SettlementPage({ params, searchParams }: { params:
   // Vendor Outstanding (OS data visibility): opening and closing balances, net payable and what is outstanding show
   // ₹ •••• (Masked) or are left out (Hidden); the payment form then starts empty.
   const seesOwed = owed.vis === 'visible';
-  const back = `/partners/settlements/${s.id}`;
+  const back = `/settlements/${s.id}`;
   const outstanding = Math.round((s.net - s.paid) * 100) / 100;
   return (
     <main className="mx-auto w-full max-w-[72rem] space-y-6 px-4 py-8 sm:px-6 lg:px-8">
-      <PartnerHeader icon="receipt" eyebrow={<Link href={`/partners/settlements?month=${s.month}`} className="hover:underline">Settlements · {monthLabel(s.month)}</Link>} title={`${s.partnerName} · ${monthLabel(s.month)}`}
+      <PartnerHeader icon="receipt" eyebrow={<Link href={`/settlements?month=${s.month}`} className="hover:underline">Settlements · {monthLabel(s.month)}</Link>} title={`${s.partnerName} · ${monthLabel(s.month)}`}
         description={`${s.partnerCode ?? ''} · statement #${s.id} · rules version ${s.ruleVersionId ?? '—'}`} meta={<SettlementBadge status={s.status} />} />
       <Notices sp={sp} />
       {s.holdReason && <Callout tone={s.status === 'on_hold' ? 'bad' : 'info'} title={s.status === 'on_hold' ? 'On hold' : 'Note'}>{s.holdReason}</Callout>}
@@ -125,7 +125,7 @@ export default async function SettlementPage({ params, searchParams }: { params:
         <table className="w-full border-collapse text-sm"><thead><tr>{['Invoice', 'Store', 'Rule', 'Net value'].map((h, i) => <th key={h} className={`${th} ${i === 3 ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr></thead>
           <tbody>{s.statement.lines.map((l) => <tr key={l.voucher} className={tr}><td className={`${td} font-mono text-xs`}>{l.voucher}</td><td className={td}>{l.store}</td><td className={td}>{l.campaign ? `Campaign #${l.campaign}` : 'Standard'}{Number(l.share) !== 100 ? ` · ${l.share}% share` : ''}</td><td className={`tnum ${td} text-right`}>{formatCurrency(l.net)}</td></tr>)}</tbody></table>
       </Panel>}
-      {collabs.some((c) => c.status === 'completed' || c.status === 'paid') && <p className="text-xs text-ink-muted">Collaborations: see <Link href="/partners/programs#collaborations" className="underline">Programs</Link>.</p>}
+      {collabs.some((c) => c.status === 'completed' || c.status === 'paid') && <p className="text-xs text-ink-muted">Collaborations: see <Link href="/programs#collaborations" className="underline">Programs</Link>.</p>}
     </main>
   );
 }

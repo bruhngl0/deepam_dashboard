@@ -1,20 +1,19 @@
 import { headers } from 'next/headers';
-import { BASE_PATH } from '@/lib/base-path';
+import { PARTNER_APP_BASE } from '@/lib/base-path';
 
 /**
- * Where partner links point. `PARTNER_LINK_BASE` (for example https://deepam.com/deepampartner) wins once that address
- * serves or forwards to this app's /deepampartner pages; until then the links use the address this app was opened on
- * (on EC2 https://hemparshwa.com/deepambyananta/deepampartner).
+ * Where partner referral links point. `PARTNER_LINK_BASE` wins once another address forwards to them; otherwise
+ * https://hemparshwa.com/anantapartner/refer (Ananta Partners' own address since 5 Dec 2026, lib/partners/paths.ts).
  */
 export async function partnerLinkBase(): Promise<string> {
   const configured = process.env.PARTNER_LINK_BASE?.trim().replace(/\/+$/, '');
   if (configured) return configured;
-  return `${await appOrigin()}${BASE_PATH}/deepampartner`;
+  return `${await appOrigin()}${PARTNER_APP_BASE}/refer`;
 }
 
 /** The dashboard link stays on this app: it is private and must not depend on another site forwarding it. */
 export async function partnerDashboardBase(): Promise<string> {
-  return `${await appOrigin()}${BASE_PATH}/deepampartner/dashboard`;
+  return `${await appOrigin()}${PARTNER_APP_BASE}/dashboard`;
 }
 
 export async function appOrigin(): Promise<string> {

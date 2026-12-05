@@ -19,7 +19,7 @@ import { campaignAction, collaborationAction, entityAction, exclusionAction, inc
 import { ByField, Empty, Notices, Panel, PartnerHeader, Pill, td, th, tr, Who } from '../ui';
 
 export const dynamic = 'force-dynamic';
-const back = '/partners/programs';
+const back = '/programs';
 const Hidden = ({ values }: { values: Record<string, string | number> }) => <>{Object.entries(values).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}<input type="hidden" name="back" value={back} /></>;
 const STATUS_TONE = { draft: 'wait', active: 'good', ended: 'quiet', pending: 'wait', approved: 'info', rejected: 'quiet', completed: 'good', paid: 'good' } as const;
 const field = `${control} w-full`;
