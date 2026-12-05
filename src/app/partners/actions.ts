@@ -63,6 +63,13 @@ async function guard(form: FormData, fallback: string, action: Action) {
   redirect(withParam(back(form, fallback), 'error', action === 'approve' ? 'You can view partners but not approve, reject or pay.' : 'You can view partners but not change them.'));
 }
 
+/** A row id from a form; anything else is refused with a message instead of reaching the database. */
+const idOf = (form: FormData, key: string) => {
+  const v = Number(form.get(key));
+  if (!Number.isInteger(v) || v <= 0) throw new PartnerError('Not found');
+  return v;
+};
+
 const partnerId = (form: FormData) => {
   const id = Number(form.get('id'));
   if (!Number.isInteger(id) || id <= 0) throw new PartnerError('Unknown partner');
@@ -117,9 +124,10 @@ export async function validateAction(form: FormData) {
   });
 }
 export async function verifyReferralAction(form: FormData) {
-  await guard(form, '/partners/referrals', 'edit');
+  // Existing customers' referrals are verified by management (rules 10.11): approve, not edit.
+  await guard(form, '/partners/referrals', 'approve');
   await act(form, '/partners/referrals', async () => {
-    const id = Number(form.get('referral'));
+    const id = idOf(form, 'referral');
     if (str(form, 'decision', 10) === 'decline') {
       await declineExistingReferral(id, orNull(str(form, 'by', 80)), orNull(str(form, 'note')));
       return 'Referral not accepted: it will not earn';
@@ -130,11 +138,11 @@ export async function verifyReferralAction(form: FormData) {
 }
 export async function rejectCommissionAction(form: FormData) {
   await guard(form, '/partners/referrals', 'approve');
-  await act(form, '/partners/referrals', async () => { await rejectCommission(Number(form.get('commission')), str(form, 'note')); return 'Commission rejected'; }, 'Partner commission');
+  await act(form, '/partners/referrals', async () => { await rejectCommission(idOf(form, 'commission'), str(form, 'note')); return 'Commission rejected'; }, 'Partner commission');
 }
 export async function reopenCommissionAction(form: FormData) {
   await guard(form, '/partners/referrals', 'edit');
-  await act(form, '/partners/referrals', async () => { await reopenCommission(Number(form.get('commission'))); return 'Moved back to validate'; });
+  await act(form, '/partners/referrals', async () => { await reopenCommission(idOf(form, 'commission')); return 'Moved back to validate'; });
 }
 
 export async function markPaidAction(form: FormData) {
@@ -183,7 +191,7 @@ export async function rulesAction(form: FormData) {
 }
 export async function cancelRulesAction(form: FormData) {
   await guard(form, '/partners/rules', 'edit');
-  await act(form, '/partners/rules', async () => { await cancelScheduledVersion(Number(form.get('version'))); return 'Scheduled rules cancelled'; }, 'Partner rules');
+  await act(form, '/partners/rules', async () => { await cancelScheduledVersion(idOf(form, 'version')); return 'Scheduled rules cancelled'; }, 'Partner rules');
 }
 export async function categoryAction(form: FormData) {
   await guard(form, '/partners/rules', 'edit');

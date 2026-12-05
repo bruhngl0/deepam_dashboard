@@ -4,7 +4,7 @@ import { partnerLinkBase } from '@/lib/partners/links';
 import { dashboardFor } from '@/lib/partners/queries';
 import { activeCampaignsToday, partnerSettlements } from '@/lib/partners/program-queries';
 import { SETTLEMENT_LABEL, shoppingAllowance } from '@/lib/partners/program';
-import { refreshReferrals } from '@/lib/partners/store';
+import { refreshReferralsAtMostEveryMinute } from '@/lib/partners/store';
 import { formatCurrency, formatDate, formatNumber } from '@/lib/format';
 import { CopyLink } from '../../forms';
 import { btn, frame, heading, kicker, page, tile } from '../../styles';
@@ -30,8 +30,10 @@ const STATUS_CHIP: Record<string, string> = {
  */
 export default async function PartnerDashboardPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  await refreshReferrals();
-  const d = await dashboardFor(token);
+  // The link is checked before anything is worked out, and the module's refresh runs at most once a minute from here,
+  // so a stranger hitting dashboard links can't keep the database busy.
+  let d = await dashboardFor(token);
+  if (d && (await refreshReferralsAtMostEveryMinute())) d = await dashboardFor(token);
   if (!d) {
     return (
       <main className={page}>

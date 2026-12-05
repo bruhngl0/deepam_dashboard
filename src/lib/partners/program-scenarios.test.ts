@@ -30,7 +30,7 @@ describe.skipIf(!url)('partner program: the 20 mandatory scenarios', () => {
 
   const partner = async (approvedMonth: string) => (await one<{ id: number }>(sql`
     INSERT INTO partners (partner_code, full_name, contact, phone_e164, email, category, city, consent_at, status, dashboard_token, approved_at, level, documents)
-    VALUES (${`DPR-9${String(n).padStart(5, '0')}${++seq}`}, ${`Scenario partner ${seq}`}, ${phone()}, ${phone()}, 's@example.com', 'Fashion Stylists', 'Bengaluru', now(), 'approved',
+    VALUES (${`APR-9${String(n).padStart(5, '0')}${++seq}`}, ${`Scenario partner ${seq}`}, ${phone()}, ${phone()}, 's@example.com', 'Fashion Stylists', 'Bengaluru', now(), 'approved',
       ${`scen-token-${n}-${seq}-abcdefghijklmnop`}, ((${approvedMonth} || '-10')::date + time '12:00') AT TIME ZONE 'Asia/Kolkata', 1,
       '{"agreement":"2026-01-01","pan":"2026-01-01","id_proof":"2026-01-01","bank":"2026-01-01"}'::jsonb) RETURNING id`)).id;
   const customer = async (p = phone()) => ({ phone: p, id: (await one<{ id: number }>(sql`
@@ -201,11 +201,15 @@ describe.skipIf(!url)('partner program: the 20 mandatory scenarios', () => {
   it('10: personal shopping stops at the annual limit; the discount applies only to what is left', async () => {
     const a = await partner(month(8));
     const year = Number(rules.thisMonthIst().slice(0, 4));
+    const today0 = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+    // Level 1 has no personal discount, so nothing can be recorded; from Level 2 the privilege applies.
+    await fails(P.recordPersonalPurchase(a, { voucher: `PS-${n}-L1`, purchaseOn: today0, value: 1000, otp: true, note: null, by: 'Store' }), /no personal shopping discount/);
+    await rows(sql`UPDATE partners SET level = 2 WHERE id = ${a}`);
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
     await fails(P.recordPersonalPurchase(a, { voucher: `PS-${n}-0`, purchaseOn: today, value: 1000, otp: false, note: null, by: 'Store' }), /OTP/);
     const r1 = await P.recordPersonalPurchase(a, { voucher: `PS-${n}-1`, purchaseOn: today, value: 80000, otp: true, note: null, by: 'Store' });
     const r2 = await P.recordPersonalPurchase(a, { voucher: `PS-${n}-2`, purchaseOn: today, value: 50000, otp: true, note: null, by: 'Store' });
-    const lv = (await rules.rulesFor()).levels[0];
+    const lv = (await rules.rulesFor()).levels[1];
     expect([r1.eligible, r2.eligible, r2.left]).toEqual([80000, 20000, 0]);
     expect(r2.discount).toBe(Math.round(20000 * lv.personalDiscount) / 100);
     await fails(P.recordPersonalPurchase(a, { voucher: `PS-${n}-3`, purchaseOn: today, value: 100, otp: true, note: null, by: 'Store' }), /used up/);

@@ -99,6 +99,8 @@ export function checkTerms(t: RuleTerms): RuleTerms {
  * Saves a new rules version. `effectiveMonth` is this month or later (commission slabs and bonuses normally change from
  * the next month). A reason and the name of who made the change are required.
  */
+const stable = (v: unknown): string => JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b))) : x));
+
 export async function saveRuleVersion(input: { levels: RuleLevel[]; terms: RuleTerms; effectiveMonth: string; reason: string; changedBy: string }) {
   if (!MONTH.test(input.effectiveMonth)) throw new PartnerError('Choose the month the rules take effect from');
   if (input.effectiveMonth < thisMonthIst()) throw new PartnerError('Rules cannot take effect in a month that has ended: earned months keep their rules');
@@ -106,15 +108,16 @@ export async function saveRuleVersion(input: { levels: RuleLevel[]; terms: RuleT
   if (!input.changedBy.trim()) throw new PartnerError('Enter your name');
   const levels = checkLevels(input.levels), terms = checkTerms(input.terms);
   const current = await rulesFor(input.effectiveMonth);
-  if (JSON.stringify(current.levels) === JSON.stringify(levels) && JSON.stringify(current.terms) === JSON.stringify(terms)) {
+  // Compared with keys sorted: the database hands jsonb back in its own key order.
+  if (stable(current.levels) === stable(levels) && stable(current.terms) === stable(terms)) {
     throw new PartnerError('Nothing changed');
   }
   await db.transaction(async (t) => {
     await t.execute(sql`
       INSERT INTO partner_rule_versions (effective_month, levels, terms, reason, changed_by)
       VALUES (${input.effectiveMonth}, ${JSON.stringify(levels)}::jsonb, ${JSON.stringify(terms)}::jsonb, ${input.reason.trim()}, ${input.changedBy.trim()})`);
-    // Level names also show wherever a partner's level is listed.
-    for (const l of levels) await t.execute(sql`UPDATE partner_levels SET name = ${l.name}, updated_at = now() WHERE level = ${l.level}`);
+    // Level names also show wherever a partner's level is listed: renamed now only when the version applies now.
+    if (input.effectiveMonth === thisMonthIst()) for (const l of levels) await t.execute(sql`UPDATE partner_levels SET name = ${l.name}, updated_at = now() WHERE level = ${l.level}`);
   });
 }
 

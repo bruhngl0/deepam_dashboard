@@ -30,7 +30,7 @@ describe.skipIf(!url)('partner referral rules', () => {
       const partner = async (i: number) => (await one<{ id: number }>(
         `INSERT INTO partners (partner_code, full_name, contact, phone_e164, email, category, city, consent_at, status, dashboard_token)
          VALUES ($1, 'Test partner', $2, $2, 't@example.com', 'Stylist', 'Bengaluru', now(), 'approved', $3) RETURNING id`,
-        [`DPR-9${String(n).padStart(5, '0')}${i}`, phone(900 + i), `test-token-${n}-${i}-abcdefghijklmnop`])).id;
+        [`APR-9${String(n).padStart(5, '0')}${i}`, phone(900 + i), `test-token-${n}-${i}-abcdefghijklmnop`])).id;
       const customer = async (p: string) => (await one<{ id: number }>(
         `INSERT INTO customers (phone_e164, phone_national, full_name, first_seen_at, last_seen_at) VALUES ($1, right($1, 10), 'Test', now(), now()) RETURNING id`, [p])).id;
       /** A bill on a customer, dated `days` from today (IST), at noon IST, as imported bills often are. */

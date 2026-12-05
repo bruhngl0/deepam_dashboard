@@ -70,6 +70,10 @@ export async function verifySettlement(id: number, byText: string | null) {
     let s = await lockSettlement(t, id);
     if (s.status !== 'pending_verification') throw new PartnerError('This statement has already been verified');
     if (s.month >= thisMonthIst()) throw new PartnerError('A month is settled after it ends');
+    // In month order: an earlier statement's carried balance (and its TDS) must be final before this one is worked out.
+    const [earlier] = rowsOf<{ month: string }>(await t.execute(sql`
+      SELECT month FROM partner_settlements WHERE partner_id = ${s.partner_id} AND month < ${s.month} AND status = 'pending_verification' ORDER BY month LIMIT 1`));
+    if (earlier) throw new PartnerError(`Verify this partner's ${earlier.month} statement first: statements are verified in month order`);
     await t.execute(sql`SELECT partner_compute_settlement(${id})`);
     s = await lockSettlement(t, id);
     const [{ pending }] = rowsOf<{ pending: string }>(await t.execute(sql`
@@ -221,6 +225,9 @@ export async function resolveClaim(id: number, resolution: string, sharePercent:
     share = Number(sharePercent);
     if (!Number.isFinite(share) || share <= 0 || share >= 100) throw new PartnerError('A shared bill gives the partner between 1% and 99% of its commission');
   }
+  const [c] = rowsOf<{ created_by: string }>(await db.execute(sql`SELECT created_by FROM partner_claims WHERE id = ${id} AND status = 'open'`));
+  if (!c) throw new PartnerError('This claim has already been decided');
+  if (c.created_by.trim().toLowerCase() === by.toLowerCase()) throw new PartnerError('A claim is decided by someone other than who raised it');
   const done = rowsOf(await db.execute(sql`UPDATE partner_claims SET status = 'resolved', resolution = ${resolution}, partner_share_percent = ${share},
       resolved_by = ${by}, resolved_reason = ${reason}, resolved_at = now() WHERE id = ${id} AND status = 'open' RETURNING id`));
   if (!done.length) throw new PartnerError('This claim has already been decided');
@@ -261,8 +268,10 @@ export const FLAG_LABEL: Record<string, string> = {
 
 export async function raiseFlag(partnerId: number, voucher: string | null, detailText: string | null, byText: string | null) {
   const detail = need(detailText, 'Describe the concern'), by = need(byText, 'Enter your name');
-  await db.execute(sql`INSERT INTO partner_flags (kind, partner_id, voucher_no, detail, created_by)
-    VALUES ('manual', ${partnerId}, (SELECT voucher_no FROM sales WHERE upper(voucher_no) = upper(${voucher ?? ''})), ${detail}, ${by})`);
+  const done = rowsOf(await db.execute(sql`INSERT INTO partner_flags (kind, partner_id, voucher_no, detail, created_by)
+    VALUES ('manual', ${partnerId}, (SELECT voucher_no FROM sales WHERE upper(voucher_no) = upper(${voucher ?? ''})), ${detail}, ${by})
+    ON CONFLICT DO NOTHING RETURNING id`));
+  if (!done.length) throw new PartnerError('The same concern is already flagged for this partner');
 }
 
 /** Cleared: the bill earns again. Confirmed: the bill never earns (for a retrospective request, cleared = approved). */
@@ -351,6 +360,9 @@ export async function decideCollaboration(id: number, decision: 'approve' | 'rej
     const [c] = rowsOf<{ partner_id: number; amount: string; status: string; requested_by: string; partner_status: string }>(await t.execute(sql`
       SELECT c.*, p.status AS partner_status FROM partner_collaborations c JOIN partners p ON p.id = c.partner_id WHERE c.id = ${id} FOR UPDATE OF c`));
     if (!c || c.status !== 'pending') throw new PartnerError('This collaboration is not waiting for a decision');
+    if (c.requested_by.trim().toLowerCase() === by.toLowerCase()) throw new PartnerError('A collaboration is decided by someone other than who requested it');
+    // One decision per partner at a time, so two approvals together can't both fit in the same month's limit.
+    await t.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`partner-collab:${c.partner_id}`}))`);
     if (decision === 'reject') {
       await t.execute(sql`UPDATE partner_collaborations SET status = 'rejected', rejected_reason = ${need(reasonText, 'Give the reason')}, approved_by = ${by}, approved_at = now() WHERE id = ${id}`);
       return;
@@ -416,7 +428,9 @@ export async function awardIncentive(incentiveId: number, partnerId: number, mon
 
 /** This calendar year's personal shopping: limit, used (net of returns) and left. */
 export async function shoppingAllowance(partnerId: number, year = Number(todayIst().slice(0, 4))) {
-  const rules = await rulesFor();
+  // The limit in force for that year (its last month, or this month for the current year).
+  const thisYear = Number(todayIst().slice(0, 4));
+  const rules = await rulesFor(year < thisYear ? `${year}-12` : undefined);
   const limit = rules.terms.annualShoppingLimit;
   const [{ used }] = rowsOf<{ used: string }>(await db.execute(sql`
     SELECT COALESCE(sum(LEAST(pp.eligible_value, GREATEST(0, pp.eligible_value - COALESCE(s.returned_value, 0)))), 0) AS used
@@ -444,6 +458,7 @@ export async function recordPersonalPurchase(partnerId: number, d: { voucher: st
     const allowance = await shoppingAllowance(partnerId, Number(on.slice(0, 4)));
     if (allowance.left <= 0) throw new PartnerError(`The ₹${allowance.limit.toLocaleString('en-IN')} annual personal shopping limit for ${allowance.year} is used up`);
     const lv = (await rulesFor(on.slice(0, 7))).levels.find((l) => l.level === p.level)!;
+    if (!lv.personalDiscount) throw new PartnerError(`Level ${p.level} has no personal shopping discount, so there is nothing to record`);
     const eligible = Math.min(value, allowance.left), discount = Math.round(eligible * lv.personalDiscount) / 100;
     await t.execute(sql`INSERT INTO partner_personal_purchases (partner_id, voucher_no, purchase_on, year, purchase_value, partnership_level, discount_percent, eligible_value, discount_amount, otp_verified, note, recorded_by)
       VALUES (${partnerId}, ${voucher}, ${on}, ${Number(on.slice(0, 4))}, ${value}, ${p.level}, ${lv.personalDiscount}, ${eligible}, ${discount}, true, ${d.note}, ${by})`);

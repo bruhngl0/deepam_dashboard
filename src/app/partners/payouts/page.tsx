@@ -9,7 +9,9 @@ import { requireUser } from '@/lib/auth';
 import { monthLabel } from '@/lib/partners/constants';
 import { pickMonth } from '@/lib/module-filters';
 import { payouts } from '@/lib/partners/queries';
-import { refreshReferrals } from '@/lib/partners/store';
+import { refreshReferrals, rowsOf } from '@/lib/partners/store';
+import { sql } from 'drizzle-orm';
+import { db } from '@/db';
 import { thisMonthIst } from '@/lib/partners/rules';
 import { formatCurrency, formatDate, formatNumber, formatPhone } from '@/lib/format';
 import { button, control, primaryButton } from '@/components/ui';
@@ -30,7 +32,10 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
   await refreshReferrals();
   const sp = await searchParams;
   const month = pickMonth(sp);
-  const [lines, owed] = await Promise.all([payouts(month), currentOwed()]);
+  const [lines, owed, [{ v: settledFrom }]] = await Promise.all([payouts(month), currentOwed(),
+    db.execute(sql`SELECT COALESCE((SELECT value #>> '{}' FROM settings WHERE key = 'partner_settlements_from'), '2026-11') AS v`).then((r) => rowsOf<{ v: string }>(r))]);
+  // From that month on, statements on Settlements pay partners; this page only shows the month (no Mark paid).
+  const onSettlements = month >= settledFrom;
   // Vendor Outstanding (OS data visibility): what is still to pay (To pay, unpaid commission and bonus) shows ₹ ••••
   // (Masked) or is left out (Hidden).
   const hideOwed = owed.vis === 'hidden';
@@ -44,6 +49,7 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
       <PartnerHeader icon="wallet" eyebrow="Ananta Partner Network" title={`Payouts · ${monthLabel(month)}`} description="Each partner's commission for the month (validated bills at the month's level rate) and the monthly bonus. Pay after the month ends, then record the payment reference."
         actions={<><span className="inline-flex overflow-hidden rounded-xl border border-line bg-surface shadow-sm"><Link href={`/partners/payouts?month=${shift(month, -1)}`} className="inline-flex items-center gap-1 px-3 py-2 text-sm font-medium text-ink hover:bg-inset"><Icon name="left" />{monthLabel(shift(month, -1))}</Link><Link href={`/partners/payouts?month=${shift(month, 1)}`} className="inline-flex items-center gap-1 border-l border-line px-3 py-2 text-sm font-medium text-ink hover:bg-inset">{monthLabel(shift(month, 1))}<Icon name="right" /></Link></span><a data-export href={`${BASE_PATH}/partners/payouts/export?month=${month}`} className={button}><Icon name="download" />Download CSV</a></>} />
       <Notices sp={sp} />
+      {onSettlements && <Callout tone="info" title={`${monthLabel(month)} is paid on Settlements`}>Partners are paid from their monthly statement (verify → approve → pay) on <Link href="/partners/settlements" className="text-accent hover:underline">Settlements</Link>. This page shows the month for reference.</Callout>}
       {open && <Callout tone="info" title={`${monthLabel(month)} has not ended`}>Amounts are estimates and move with the month&rsquo;s sales and returns. They can be paid from the 1st of next month.</Callout>}
 
 
@@ -71,7 +77,7 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
                   <td className={`tnum ${td} text-right`}>{l.paid || l.bonusPaid ? <>{formatCurrency(l.paid + (l.bonusPaid ? l.bonus : 0))}<span className="block text-xs text-ink-muted">{l.paidAt ? formatDate(l.paidAt) : ''}{l.references.length ? ` · ${l.references.join(', ')}` : ''}</span></> : '—'}</td>
                   <td className={td}>
                     {l.status === 'on_hold' && <span className="text-xs text-amber-700 dark:text-amber-300">On hold: payouts stopped</span>}
-                    {!open && l.status !== 'on_hold' && l.validated + unpaidBonus(l) > 0 && (
+                    {!open && !onSettlements && l.status !== 'on_hold' && l.validated + unpaidBonus(l) > 0 && (
                       <form data-approve action={markPaidAction} className="flex gap-1">
                         <input type="hidden" name="id" value={l.partnerId} /><input type="hidden" name="month" value={month} /><input type="hidden" name="back" value={back} />
                         <input name="reference" required maxLength={120} placeholder="UTR / cheque no." className={`${control} w-40 py-1`} aria-label={`Payment reference for ${l.partnerName}`} />

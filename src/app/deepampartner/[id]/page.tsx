@@ -12,7 +12,9 @@ export const metadata: Metadata = { title: 'Book your visit · Ananta Partners' 
 /** A partner's referral link: /deepampartner/<Partner ID> (APR-00001; old DPR- links still open). The Partner ID travels with the registration. */
 export default async function ReferralPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const partner = await activePartner(decodeURIComponent(id));
+  let code = id;
+  try { code = decodeURIComponent(id); } catch { /* a broken link: looked up as typed, so it shows "not active" */ }
+  const partner = await activePartner(code);
   if (!partner) {
     return (
       <main className={page}>

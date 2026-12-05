@@ -75,8 +75,8 @@ export const REFERRAL_STORES = [
 /** Stores that are CRM stores (stores.code). */
 export const CRM_REFERRAL_STORES = ['MG_ROAD', 'JAYANAGAR'];
 
-/** Furthest ahead a customer can pick an appointment. */
-export const APPOINTMENT_MAX_DAYS = 90;
+/** Furthest ahead a customer can pick an appointment: inside the 30-day referral window, so the visit can earn. */
+export const APPOINTMENT_MAX_DAYS = 30;
 
 export const REFERRAL_STATUSES = ['registered', 'converted', 'expired', 'declined'] as const;
 export type ReferralStatus = (typeof REFERRAL_STATUSES)[number];
